@@ -1,0 +1,213 @@
+package io.github.boarnasia.dashboard
+
+import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
+import org.springframework.http.MediaType
+import org.springframework.mock.web.MockHttpServletResponse
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.json.JsonMapper
+import java.nio.file.Files
+import java.nio.file.Path
+import java.sql.DriverManager
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class ApiTest {
+    @Autowired
+    lateinit var mvc: MockMvc
+
+    @Autowired
+    lateinit var json: JsonMapper
+
+    companion object {
+        val root: Path = Files.createTempDirectory("dashboard-api-test")
+        val cliDir: Path = Files.createDirectories(root.resolve("cli"))
+        val dataDir: Path = Files.createDirectories(root.resolve("data"))
+        val seedDir: Path = Files.createDirectories(root.resolve("seed"))
+
+        @JvmStatic
+        @DynamicPropertySource
+        fun props(registry: DynamicPropertyRegistry) {
+            registry.add("CORE_CLI_PATH") { cliDir.resolve("core-cli").toString() }
+            registry.add("CORE_DB_PATH") { dataDir.resolve("core.db").toString() }
+            registry.add("CORE_SEED_DIR") { seedDir.toString() }
+        }
+    }
+
+    @BeforeEach
+    fun clean() {
+        Files.deleteIfExists(cliDir.resolve("args.txt"))
+        Files.deleteIfExists(dataDir.resolve("core.db"))
+        FakeCli.write(cliDir, FakeCli.ok("db status", """{"path":"x","currentVersion":"7","pendingCount":0,"migrations":[]}"""))
+    }
+
+    private fun MockHttpServletRequestBuilder.local() = header("Host", "127.0.0.1:5190")
+
+    private fun call(builder: MockHttpServletRequestBuilder): Pair<MockHttpServletResponse, JsonNode> {
+        val response = mvc.perform(builder).andReturn().response
+        response.characterEncoding = "UTF-8"
+        return response to json.readTree(response.contentAsString.ifEmpty { "{}" })
+    }
+
+    private fun run(id: String, body: String = "{}") =
+        call(post("/api/cli/commands/$id/runs").local().contentType(MediaType.APPLICATION_JSON).content(body))
+
+    @Test
+    fun `Host が違う要求は 403 で断り、CLI を実行しない`() {
+        listOf("evil.example:8090", "127.0.0.1:9999", "192.168.0.2:8090").forEach { host ->
+            val (res, body) = call(post("/api/cli/commands/db-reset/runs").header("Host", host).contentType(MediaType.APPLICATION_JSON).content("""{"confirm":true}"""))
+            res.status shouldBe 403
+            body["error"]["code"].asString() shouldBe "FORBIDDEN_HOST"
+        }
+        call(get("/api/settings")).first.status shouldBe 403
+        call(get("/api/settings").header("Host", "localhost:8090")).first.status shouldBe 200
+        FakeCli.ran(cliDir) shouldBe false
+    }
+
+    @Test
+    fun `POST は JSON でなければ 415 で、CORS のヘッダーを返さない`() {
+        val (res, body) = call(post("/api/cli/commands/db-reset/runs").local().contentType(MediaType.APPLICATION_FORM_URLENCODED).content("confirm=true"))
+        res.status shouldBe 415
+        body["error"]["code"].asString() shouldBe "UNSUPPORTED_MEDIA_TYPE"
+        FakeCli.ran(cliDir) shouldBe false
+
+        val preflight = mvc.perform(
+            options("/api/cli/commands/db-status/runs").local()
+                .header("Origin", "http://evil.example")
+                .header("Access-Control-Request-Method", "POST"),
+        ).andReturn().response
+        preflight.getHeader("Access-Control-Allow-Origin") shouldBe null
+        run("db-status").first.getHeader("Access-Control-Allow-Origin") shouldBe null
+    }
+
+    @Test
+    fun `settings は設定の状態を返し core db を作らない`() {
+        val (res, body) = call(get("/api/settings").local())
+
+        res.status shouldBe 200
+        body["items"].values().map { it["name"].asString() to it["status"].asString() } shouldContainExactly listOf(
+            "CORE_CLI_PATH" to "ok", "CORE_DB_PATH" to "not_found", "CORE_SEED_DIR" to "ok",
+        )
+        body["cliTimeoutSeconds"].asInt() shouldBe 60
+        Files.exists(dataDir.resolve("core.db")) shouldBe false
+    }
+
+    @Test
+    fun `コマンドの一覧`() {
+        val (_, body) = call(get("/api/cli/commands").local())
+        val items = body["items"].values()
+        items.map { it["id"].asString() } shouldContainExactly listOf(
+            "db-migrate", "db-status", "db-reset", "seed-all", "user-list", "item-list", "order-list", "notice-list", "notice-visible", "stock-history",
+        )
+        items.first { it["id"].asString() == "stock-history" }["params"].values().map { it["name"].asString() } shouldContainExactly listOf("item", "limit", "offset")
+    }
+
+    @Test
+    fun `実行の結果は CLI の json を包んで返す`() {
+        val (res, body) = run("user-list", """{"params":{"limit":10,"offset":10}}""")
+
+        res.status shouldBe 200
+        body["commandId"].asString() shouldBe "user-list"
+        body["args"].values().map { it.asString() } shouldContainExactly listOf("user", "list", "--actor", "S-000006", "--limit", "10", "--offset", "10", "--json")
+        FakeCli.args(cliDir) shouldContainExactly body["args"].values().map { it.asString() }
+        body["exitCode"].asInt() shouldBe 0
+        body["output"]["data"]["currentVersion"].asString() shouldBe "7"
+        body.has("durationMs") shouldBe true
+    }
+
+    @Test
+    fun `CLI が失敗しても 200 で終了コードを返す`() {
+        FakeCli.write(cliDir, FakeCli.fail("user list", "FORBIDDEN"), exitCode = 7)
+
+        val (res, body) = run("user-list")
+
+        res.status shouldBe 200
+        body["exitCode"].asInt() shouldBe 7
+        body["output"]["ok"].asBoolean() shouldBe false
+        body["output"]["error"]["code"].asString() shouldBe "FORBIDDEN"
+    }
+
+    @Test
+    fun `dashboard の失敗は error の形で返す`() {
+        run("staff-list").let { (res, body) -> res.status shouldBe 404; body["error"]["code"].asString() shouldBe "UNKNOWN_COMMAND" }
+        run("user-list", """{"params":{"limit":501}}""").let { (res, body) -> res.status shouldBe 400; body["error"]["code"].asString() shouldBe "BAD_PARAMS" }
+        run("user-list", """{"params":"x"}""").let { (res, body) -> res.status shouldBe 400; body["error"]["code"].asString() shouldBe "BAD_PARAMS" }
+        FakeCli.ran(cliDir) shouldBe false
+
+        FakeCli.write(cliDir, "not json", exitCode = 1)
+        run("db-status").let { (res, body) ->
+            res.status shouldBe 502
+            body["error"]["code"].asString() shouldBe "CLI_BAD_OUTPUT"
+            body["error"]["stdout"].asString() shouldBe "not json"
+        }
+
+        Files.delete(cliDir.resolve("core-cli"))
+        run("db-status").let { (res, body) ->
+            res.status shouldBe 503
+            body["error"]["code"].asString() shouldBe "CLI_NOT_FOUND"
+            body["error"]["message"].asString() shouldContain "CORE_CLI_PATH"
+        }
+    }
+
+    @Test
+    fun `db reset は confirm が無ければ CLI を実行しない`() {
+        run("db-reset").let { (res, body) -> res.status shouldBe 400; body["error"]["code"].asString() shouldBe "CONFIRM_REQUIRED" }
+        run("db-reset", """{"confirm":false}""").first.status shouldBe 400
+        call(post("/api/cli/commands/db-reset/runs").local().contentType(MediaType.APPLICATION_JSON)).first.status shouldBe 400
+        FakeCli.ran(cliDir) shouldBe false
+
+        run("db-reset", """{"confirm":true}""").first.status shouldBe 200
+        FakeCli.args(cliDir) shouldContainExactly listOf("db", "reset", "--yes", "--json")
+    }
+
+    @Test
+    fun `core db の表と行`() {
+        call(get("/api/db/tables").local()).let { (res, body) -> res.status shouldBe 404; body["error"]["code"].asString() shouldBe "CORE_DB_NOT_FOUND" }
+        Files.exists(dataDir.resolve("core.db")) shouldBe false
+
+        DriverManager.getConnection("jdbc:sqlite:${dataDir.resolve("core.db")}").use { c ->
+            c.createStatement().use {
+                it.executeUpdate("CREATE TABLE staff (id INTEGER PRIMARY KEY, email TEXT, password_hash TEXT)")
+                it.executeUpdate("INSERT INTO staff VALUES (115575700000000123, 'admin@example.com', 'secret-hash')")
+            }
+        }
+        call(get("/api/db/tables").local()).second["items"][0]["name"].asString() shouldBe "staff"
+        call(get("/api/db/tables/staff/rows").local()).let { (res, body) ->
+            res.status shouldBe 200
+            body["limit"].asInt() shouldBe 100
+            body["rows"][0].values().map { if (it.isNull) null else it.asString() } shouldContainExactly listOf("115575700000000123", "admin@example.com", null)
+            body["columns"][2]["masked"].asBoolean() shouldBe true
+            res.contentAsString.contains("secret-hash") shouldBe false
+        }
+        call(get("/api/db/tables/nothing/rows").local()).first.status shouldBe 404
+        call(get("/api/db/tables/staff/rows?limit=501").local()).first.status shouldBe 400
+        call(get("/api/db/tables/staff/rows?limit=abc").local()).first.status shouldBe 400
+    }
+
+    @Test
+    fun `seed のアカウント`() {
+        call(get("/api/seed-accounts").local()).let { (res, body) -> res.status shouldBe 503; body["error"]["code"].asString() shouldBe "SEED_NOT_FOUND" }
+        Files.writeString(seedDir.resolve("staff.json"), """{"bootstrap":{"email":"a@example.com","name":"A","password":"demo-pass-001"},"staff":[]}""")
+        Files.writeString(seedDir.resolve("user.json"), """{"users":[]}""")
+
+        val (res, body) = call(get("/api/seed-accounts").local())
+
+        res.status shouldBe 200
+        body["staff"][0]["displayNumber"].asString() shouldBe "S-000001"
+        body["notes"].size() shouldBe 2
+        Files.delete(seedDir.resolve("staff.json"))
+    }
+}

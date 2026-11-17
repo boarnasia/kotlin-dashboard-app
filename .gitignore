@@ -1,0 +1,13 @@
+.gradle/
+.kotlin/
+build/
+.idea/
+*.iml
+.DS_Store
+.env
+*.db
+*.db-wal
+*.db-shm
+node_modules/
+dist/
+/var/
