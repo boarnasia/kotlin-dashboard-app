@@ -27,7 +27,7 @@ export function AccountsTab() {
       <Table
         label="管理者"
         head={['番号', 'メールアドレス', '名前', 'パスワード', '権限', '状態']}
-        rows={list.staff.map((s) => [s.displayNumber, s.email, s.name, <code>{s.password}</code>, s.permissions.join('・') || 'なし', <Status status={s.status} reason={s.suspendReason} />])}
+        rows={list.staff.map((s) => [s.displayNumber, s.email, s.name, <code>{s.password}</code>, <span className="inline-block max-w-sm whitespace-normal">{s.permissions.join('・') || 'なし'}</span>,<Status status={s.status} reason={s.suspendReason} />])}
       />
       <h2 className="font-bold">会員（{list.users.length} 人）</h2>
       <Table
