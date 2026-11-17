@@ -1,0 +1,39 @@
+schema: spec-driven
+
+context: |
+  成果物（proposal・design・specs・tasks）は日本語で書く。
+  この試作の前提:
+  - 製品にしない試作。実在の会社のデータや機密情報、実データは入れない
+  - dashboard は手元の開発用。lib/core（kotlin-core-app）に依存せず、kotlin-cli-app の CLI（core-cli）を --json で呼ぶ
+  - CLI の --json の形は ../kotlin-cli-app/docs/json-contract.md と ../kotlin-cli-app/openspec/specs/ を正とする。関係するリポジトリは読むだけで変更しない
+
+# Project context (optional)
+# Add only constraints that should guide OpenSpec artifacts and workflows.
+# Include constraints an agent cannot infer by reading the code.
+# Keep general project documentation and discoverable codebase facts out.
+# Example:
+#   context: |
+#     Designs and tasks must cover Windows, macOS, and Linux
+#     Write all artifacts in Spanish
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing
