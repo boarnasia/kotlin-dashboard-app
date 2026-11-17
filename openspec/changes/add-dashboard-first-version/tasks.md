@@ -7,8 +7,8 @@
 ## 1. 骨組み
 
 - [x] 1.1 kotlin-cli-app に合わせて Gradle の骨組み（`settings.gradle.kts`・`gradle/libs.versions.toml`・`build-logic` の convention plugin・wrapper 9.9.1・`gradle.properties`・`.gitignore`）と、空の Spring Boot の `apps/dashboard-api` を作り、`./gradlew :apps:dashboard-api:test` が通る（起動のテスト 1 つ）
-- [ ] 1.2 `apps/dashboard-web` を Vite + React + TypeScript + Tailwind で作り、127.0.0.1:5190・`/api` のプロキシ・`server.fs.allow` を設定し、`npm test`（Vitest）・`npm run typecheck`・`npm run build` が通る
-- [ ] 1.3 `.env.example` と `README.md`（起動の手順・`.env` の項目・JAVA_HOME）を書き、`docs/kotlin-demo.md` に原本を写す（中身が原本と同じことを `diff` で確かめる）
+- [x] 1.2 `apps/dashboard-web` を Vite + React + TypeScript + Tailwind で作り、127.0.0.1:5190・`/api` のプロキシ・`server.fs.allow` を設定し、`npm test`（Vitest）・`npm run typecheck`・`npm run build` が通る
+- [x] 1.3 `.env.example` と `README.md`（起動の手順・`.env` の項目・JAVA_HOME）を書き、`docs/kotlin-demo.md` に原本を写す（中身が原本と同じことを `diff` で確かめる）
 
 ## 2. 設定と守り（dashboard-settings）
 
@@ -35,10 +35,10 @@
 
 ## 6. 画面（dashboard-screens・dashboard-demo-guide）
 
-- [ ] 6.1 タブとハッシュ・設定の問題の表示・api に繋がらないときの表示を Vitest で確かめる
-- [ ] 6.2 デモの手順のタブ（`docs/kotlin-demo.md` の見出し・表・コード）を Vitest で確かめる
-- [ ] 6.3 CLI のタブ（組ごとのボタン・引数の入力・実行中は押せない・items の表・失敗の表示・db reset の確認と取り消し・409 の表示）を Vitest で確かめる
-- [ ] 6.4 core.db のタブ（表の一覧・行・ページ送り・「（隠す）」）と seed のアカウントのタブ（2 つの表・注記・停止中）を Vitest で確かめる
+- [x] 6.1 タブとハッシュ・設定の問題の表示・api に繋がらないときの表示を Vitest で確かめる
+- [x] 6.2 デモの手順のタブ（`docs/kotlin-demo.md` の見出し・表・コード）を Vitest で確かめる
+- [x] 6.3 CLI のタブ（組ごとのボタン・引数の入力・実行中は押せない・items の表・失敗の表示・db reset の確認と取り消し・409 の表示）を Vitest で確かめる
+- [x] 6.4 core.db のタブ（表の一覧・行・ページ送り・「（隠す）」）と seed のアカウントのタブ（2 つの表・注記・停止中）を Vitest で確かめる
 
 ## 7. 動作の確認
 
