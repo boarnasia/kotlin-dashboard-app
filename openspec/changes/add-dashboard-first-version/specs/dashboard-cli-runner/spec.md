@@ -11,9 +11,13 @@ api は、決めたコマンドの一覧だけを実行しなければならな�
 - **WHEN** POST /api/cli/commands/user-suspend/runs を呼ぶ
 - **THEN** 404 で error.code は UNKNOWN_COMMAND になり、CLI は実行されない
 
+#### Scenario: 管理者の一覧は実行できない
+- **WHEN** POST /api/cli/commands/staff-list/runs を呼ぶ
+- **THEN** 404 で error.code は UNKNOWN_COMMAND になる
+
 #### Scenario: 一覧を見る
 - **WHEN** GET /api/cli/commands を呼ぶ
-- **THEN** db-migrate・db-status・db-reset・seed-all・staff-list・user-list・item-list・order-list・notice-list・notice-visible・stock-history が返り、db-reset だけが確認が要る
+- **THEN** db-migrate・db-status・db-reset・seed-all・user-list・item-list・order-list・notice-list・notice-visible・stock-history の 10 個が返り、db-reset だけが確認が要る
 
 ### Requirement: DB と seed のコマンド
 db-migrate・db-status・db-reset・seed-all は、それぞれ core-cli の db migrate --json・db status --json・db reset --yes --json・seed all --json を実行しなければならない（MUST）。どれも引数を受け取らず、--actor を付けない。
@@ -23,7 +27,7 @@ db-migrate・db-status・db-reset・seed-all は、それぞれ core-cli の db 
 - **THEN** core-cli に seed・all・--json の 3 つの引数が渡される
 
 ### Requirement: 一覧のコマンドは dashboard 用の管理者で読む
-staff-list・user-list・item-list・order-list・notice-list は core-cli の各 list を、notice-visible は notice visible を、stock-history は stock history を実行しなければならない（MUST）。どれも --actor S-000006（seed の dashboard 用の管理者）と --json を付けなければならない（MUST）。list と stock-history は limit（1〜500、既定 50）と offset（0 以上、既定 0）を、stock-history は商品の番号（I- と 6 桁の数字）を必須で受け取る。
+user-list・item-list・order-list・notice-list は core-cli の各 list を、notice-visible は notice visible を、stock-history は stock history を実行しなければならない（MUST）。どれも --actor S-000006（seed の dashboard 用の管理者）と --json を付けなければならない（MUST）。list と stock-history は limit（1〜500、既定 50）と offset（0 以上、既定 0）を、stock-history は商品の番号（I- と 6 桁の数字）を必須で受け取る。管理者の一覧（staff list）は staff:admin が要り S-000006 では読めないので、一覧に入れてはならない（MUST NOT）。
 
 #### Scenario: 会員の一覧の 2 ページ目
 - **WHEN** user-list を limit 10・offset 10 で実行する
@@ -55,7 +59,7 @@ api は CLI を起動するとき、環境変数 CORE_DB_PATH に設定の core.
 CLI が終了したら、終了コードによらず 200 で {commandId, args, exitCode, durationMs, output, stderr} を返さなければならない（MUST）。output は CLI の標準出力の JSON をそのまま入れ、args は CLI のパスを除いた引数の配列とする。終了コードが 0 以外でも 200 とし、失敗は exitCode と output.error で示す。dashboard の失敗（設定・タイムアウトなど）と CLI の失敗を分けるため。
 
 #### Scenario: 権限が無くて失敗する
-- **WHEN** staff-list を実行し、S-000006 が staff:admin を持たないので CLI が終了コード 7 で終わる
+- **WHEN** S-000006 が停止中の core.db で user-list を実行し、CLI が終了コード 7 で終わる
 - **THEN** 200 で exitCode は 7、output.ok は false、output.error.code は FORBIDDEN になる
 
 #### Scenario: core.db が無い

@@ -16,7 +16,7 @@ GET /api/seed-accounts は、CORE_SEED_DIR の staff.json と user.json を読�
 - **THEN** 503 で error.code は SEED_NOT_FOUND になる
 
 ### Requirement: 番号は定義の順に振る
-管理者の番号は、staff.json の bootstrap を S-000001 とし、staff の並びの順に S-000002 から振らなければならない（MUST）。会員の番号は user.json の users の並びの順に M-000001 から振らなければならない（MUST）。空の core.db に seed all を入れたときの番号と一致する。応答には、この前提（空の core.db に seed all を入れたときの番号であること）を示す注記を含めなければならない（MUST）。
+管理者の番号は、staff.json の bootstrap を S-000001 とし、staff の並びの順に S-000002 から振らなければならない（MUST）。会員の番号は user.json の users の並びの順に M-000001 から振らなければならない（MUST）。空の core.db に seed all を入れたときの番号と一致する。応答には、この前提（空の core.db に seed all を入れたときの番号であること）と、CLI を作り直していないと実際の seed とずれうることを示す注記を含めなければならない（MUST）。
 
 #### Scenario: dashboard 用の管理者
 - **WHEN** 同梱の定義で GET /api/seed-accounts を呼ぶ

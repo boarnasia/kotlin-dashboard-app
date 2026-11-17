@@ -9,7 +9,7 @@ core-cli で core.db を作り直す・seed を入れる・中身を見るには
 - リポジトリの骨組みを作る。`apps/dashboard-api`（Spring Boot 4 + Kotlin、Gradle は kotlin-cli-app と同じ Kotlin DSL・version catalog・build-logic の convention plugin）と `apps/dashboard-web`（React + TypeScript + Tailwind、Vite）
 - api は `127.0.0.1:8090`、web は `127.0.0.1:5190` だけで待ち受け、開発中は Vite のプロキシで `/api` を api へ送る。ログインは付けない
 - CLI の場所・core.db の場所・seed の定義の場所を `.env` で受け取り、足りない・見つからないときは画面に何が足りないかを出す
-- 決めたコマンドの一覧（`db migrate`・`db status`・`db reset --yes`・`seed all`・各一覧・`stock history`）だけを、シェルを通さず引数の配列で実行する API。結果は CLI の `--json` を包み、終了コード・実行時間・実行した引数を足して返す。タイムアウト・同時実行の拒否・`db reset` の確認を持つ
+- 決めたコマンドの一覧（`db migrate`・`db status`・`db reset --yes`・`seed all`・会員・商品・注文・お知らせの一覧・`stock history`。管理者の一覧は `staff:admin` が要るので入れない）だけを、シェルを通さず引数の配列で実行する API。結果は CLI の `--json` を包み、終了コード・実行時間・実行した引数を足して返す。タイムアウト・同時実行の拒否・`db reset` の確認を持つ
 - core.db を読み取り専用の接続で開き、表の一覧と行（上限つき、パスワードのハッシュの列は隠す）を返す API
 - seed の定義ファイルから、管理者と会員の番号・メールアドレス・名前・権限・状態・パスワードの一覧を作る API
 - デモの手順（`/tmp/kotlin-dashboard/kotlin-demo.md` の写し、データは架空）を `docs/kotlin-demo.md` に置き、画面に表示する

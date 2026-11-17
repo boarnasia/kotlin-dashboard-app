@@ -5,7 +5,7 @@
 - 構成は ADR 0005 で決まっている（`apps/dashboard-web` と `apps/dashboard-api`、ポート 8090・5190、127.0.0.1 だけ、ログイン無し、lib/core に依存せず CLI を `--json` で呼ぶ、決めたコマンドだけを引数の配列で実行、CLI と core.db の場所は `.env`）。ADR の本文は手元のリポジトリに無いので、handoff の「決まっていること」を正とした
 - CLI の `--json` は 1 行の JSON オブジェクトで、成功も失敗も標準出力に出し、終了コードを持つ（kotlin-cli-app の `docs/json-contract.md`、contractVersion 1）。知らない `error.code` と終了コードは失敗として扱う
 - CLI は環境変数をカレントディレクトリの `.env` より優先する（cli-conventions）。`db`・`seed all` は `--actor` を取らず、ほかは閲覧を含め `--actor` が要る
-- seed の dashboard 用の管理者 S-000006 は `member:read`・`order:read` だけを持つ。商品・在庫・お知らせの閲覧は有効な管理者なら誰でもよい。**管理者の一覧（staff list）は `staff:admin` が要るので、S-000006 では終了コード 7 になる**（core-authorization）
+- seed の dashboard 用の管理者 S-000006 は `member:read`・`order:read` だけを持つ。商品・在庫・お知らせの閲覧は有効な管理者なら誰でもよい。管理者の一覧（staff list）は `staff:admin` が要り S-000006 では終了コード 7 になるので、実行できる一覧に入れない（上原の判断。管理者は core.db のタブとアカウントのタブで見る。権限で止まる例はデモの手順で見せる）
 - Gradle の構成は kotlin-cli-app に合わせる（Kotlin DSL・`gradle/libs.versions.toml`・`build-logic` の convention plugin、Kotlin 2.4.21・Gradle 9.9.1・JDK 25 の toolchain、foojay で取得）
 
 ## Goals / Non-Goals
@@ -98,7 +98,7 @@ dashboard 自身の失敗:
 | `db-status` | `db status --json` | |
 | `db-reset` | `db reset --yes --json`（確認が要る） | 書く |
 | `seed-all` | `seed all --json` | 書く |
-| `staff-list`・`user-list`・`item-list`・`order-list`・`notice-list` | `<x> list --actor S-000006 --limit N --offset M --json` | |
+| `user-list`・`item-list`・`order-list`・`notice-list` | `<x> list --actor S-000006 --limit N --offset M --json` | |
 | `notice-visible` | `notice visible --actor S-000006 --json` | |
 | `stock-history` | `stock history I-xxxxxx --actor S-000006 --limit N --offset M --json` | |
 
@@ -144,6 +144,7 @@ dashboard 自身の失敗:
 
 - 読む場所は `CORE_SEED_DIR`（既定 `../kotlin-cli-app/apps/cli/src/main/resources/seed`）。CLI の jar の中の同梱の定義は読まない（jar の中身は CLI の契約ではないため）
 - 番号は定義の順（bootstrap が S-000001、staff の並びが S-000002 から、users が M-000001 から）。空の core.db に `seed all` を入れたときだけ当たるので、応答に注記を付け、画面にも出す
+- ソースを読むので、CLI を作り直していないと、表示と実際に入る seed がずれうる。これも注記に書く
 - 定義の JSON は知らない項目を無視して読む（CLI の seed は知らない項目を誤りにするが、表示には要る項目だけ読めればよい）
 - 代わりの案: 定義の番号と core.db の staff・member の表を突き合わせて、ずれを示す → 最初の版では入れず、後の課題にする
 
@@ -177,12 +178,11 @@ web（Vitest + Testing Library + jsdom）:
 ## Risks / Trade-offs
 
 - [番号の前提が崩れる] 空でない core.db に seed を入れたり、手で登録したりすると、seed のアカウントの番号は実際とずれる → 注記で示す。突き合わせは後の課題
-- [staff-list が使えない] S-000006 は staff:admin を持たないので、staff-list は常に 7 で終わる → 下の「判断が要る点」。core.db のタブの staff の表と seed のアカウントで管理者は見られる
 - [TypeScript 7] 出たばかりの版で道具との組み合わせが合わないかもしれない → 合わなければ 6 系にし、理由を tasks に残す
 - [読み取り中の reset] core.db のタブを開いたまま reset すると、読み取りが一時的に失敗しうる → エラーを出すだけで、もう一度読めば直る
 
-## Open Questions（上原の判断が要る点）
+## 決まったこと（2026-11-18 に上原が判断）
 
-1. **staff-list の actor**: handoff の「読むときの `--actor` は S-000006」に従うと、`staff list` は FORBIDDEN（7）になる。案 A: そのまま（権限で止まる例として見せる。今の設計）。案 B: staff-list だけ S-000001 で読む。案 C: staff-list を一覧から外す。推しは A（読む管理者を 1 人に保ち、権限の確かめが CLI 側で効いていることも見せられる）
-2. **seed の定義の置き場所**: `../kotlin-cli-app` のソースを読む（今の設計）か、installDist した CLI の jar の同梱の定義を読むか。推しはソース（jar の中身は契約ではない）。ただし CLI を古いまま使うと、表示とずれうる
-3. **デモの手順の写し**: 原本の冒頭の「用途: 後で kotlin-dashboard-app に載せる」と対象の commit も含めてそのまま写す（今の設計）。書き換えるなら指示がほしい
+1. staff-list は実行できる一覧から外す（実行できる id は 10 個）
+2. seed の定義は `../kotlin-cli-app` のソースから読み、ずれうることを画面に注記する
+3. デモの手順は、冒頭の更新日・用途・対象の commit も含めてそのまま写す

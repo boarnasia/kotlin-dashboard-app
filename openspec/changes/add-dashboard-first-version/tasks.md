@@ -1,6 +1,6 @@
 # Tasks
 
-上原の承認の前。design.md の Open Questions は推しの案（staff-list は S-000006 のまま・定義はソースから読む・手順はそのまま写す）で書いてある。変わったらここを直す。
+2026-11-18 に上原の承認を得た（判断が要る点は design.md の「決まったこと」のとおり）。
 
 各組はテストを先に書き、実装して通す。
 
@@ -18,7 +18,7 @@
 
 ## 3. CLI の実行（dashboard-cli-runner）
 
-- [ ] 3.1 コマンドの一覧と引数の組み立て・確かめ（limit・offset・item、知らない引数、UNKNOWN_COMMAND・BAD_PARAMS）を単体テストで確かめる
+- [ ] 3.1 コマンドの一覧と引数の組み立て・確かめ（10 個の id、staff-list が無いこと、limit・offset・item、知らない引数、UNKNOWN_COMMAND・BAD_PARAMS）を単体テストで確かめる
 - [ ] 3.2 偽物の CLI で、引数の配列・環境変数（CORE_DB_PATH・CORE_APP_ID=3）・作業ディレクトリ・結果の包み方（終了コード 0 と 7 と 3）をテストで確かめる
 - [ ] 3.3 偽物の CLI で、JSON でない出力（502）・タイムアウト（504、プロセスが残らない）・同時実行（409 と runningCommandId）・CLI が無い（503）をテストで確かめる
 - [ ] 3.4 db-reset の確認（confirm が無ければ 400 で CLI を起動しない）をテストで確かめる
@@ -30,7 +30,7 @@
 
 ## 5. seed のアカウント（dashboard-seed-accounts）
 
-- [ ] 5.1 一時ディレクトリの定義で、番号の振り方・項目・bootstrap の全権限・status の既定・注記・SEED_NOT_FOUND・SEED_INVALID をテストで確かめる
+- [ ] 5.1 一時ディレクトリの定義で、番号の振り方・項目・bootstrap の全権限・status の既定・2 つの注記・SEED_NOT_FOUND・SEED_INVALID をテストで確かめる
 - [ ] 5.2 同梱の定義（`../kotlin-cli-app` があるときだけ）で、管理者 7 人・会員 10 人・S-000006 の権限・M-000010 の停止をテストで確かめる
 
 ## 6. 画面（dashboard-screens・dashboard-demo-guide）
