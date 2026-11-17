@@ -42,7 +42,7 @@
 
 ## 7. 動作の確認
 
-- [ ] 7.1 kotlin-cli-app で installDist した CLI と一時的な core.db を `.env` に設定し、`./gradlew bootRun` と `npm run dev` で起動する。`db migrate` → `seed all` → 各一覧 → `stock history I-000001` → db reset（取り消しと承認）→ core.db のタブ → seed のアカウントのタブを画面で、主な API と失敗（CLI_BUSY・CONFIRM_REQUIRED・FORBIDDEN_HOST・CLI のパスの誤り）を curl で確かめ、結果を報告に書く
+- [x] 7.1 kotlin-cli-app で installDist した CLI と一時的な core.db を `.env` に設定し、`./gradlew bootRun` と `npm run dev` で起動する。`db migrate` → `seed all` → 各一覧 → `stock history I-000001` → db reset（取り消しと承認）→ core.db のタブ → seed のアカウントのタブを画面で、主な API と失敗（CLI_BUSY・CONFIRM_REQUIRED・FORBIDDEN_HOST・CLI のパスの誤り）を curl で確かめ、結果を報告に書く
 
 ## Workflow follow-up
 
