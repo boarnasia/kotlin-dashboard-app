@@ -57,3 +57,14 @@ ops/Caddyfile は、caddy validate --config ops/Caddyfile で誤りなく通ら�
 #### Scenario: 設定を確かめる
 - **WHEN** リポジトリの根で caddy validate --config ops/Caddyfile を実行する
 - **THEN** Valid configuration と出て、終了コードは 0 になる
+
+### Requirement: CA の保存場所は固定し、ルート証明書は誰でも読める
+Caddy の内部 CA と証明書は、起動したユーザーの HOME によらず、/Library/Application Support/kotlin-caddy に保存しなければならない（MUST）。README の手順を済ませた後は、ルート証明書 /Library/Application Support/kotlin-caddy/pki/authorities/local/root.crt を一般のユーザーが読めなければならない（MUST）。CA の鍵は一般のユーザーが読めてはならない（MUST NOT）。sudo で起動しても、curl の --cacert と Node の NODE_EXTRA_CA_CERTS に同じパスを渡せるようにするため。
+
+#### Scenario: sudo で起動した後に読む
+- **WHEN** sudo caddy run --config ops/Caddyfile で起動し、README の手順でルート証明書を読めるようにした後、一般のユーザーで root.crt を読む
+- **THEN** 読めて、同じディレクトリの root.key は読めない
+
+#### Scenario: 起動し直す
+- **WHEN** 読めるようにした後に Caddy を止めて起動し直す
+- **THEN** root.crt は一般のユーザーが読めるままで、CA は作り直されない

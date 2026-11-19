@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: slot は LOCAL_SLOT から決める
-api と web の開発サーバーは、リポジトリの根の .env か環境変数の LOCAL_SLOT から slot の番号 N を決めなければならない（MUST）。環境変数があれば .env より優先する。未設定か空なら 1 とする。1〜5 の整数でなければ、api も web の開発サーバーも起動せず、LOCAL_SLOT の値と 1〜5 にすることを示して終わらなければならない（MUST）。worktree ごとに別の slot で立ち上げても、ポートとホスト名がぶつからないようにするため。
+api と web の開発サーバーは、リポジトリの根の .env か環境変数の LOCAL_SLOT から slot の番号 N を決めなければならない（MUST）。環境変数があれば .env より優先する。前後の空白は外し、未設定か空なら 1 とする。1〜5 の 1 文字でなければ（01・0・6・abc など）、api も web の開発サーバーも待ち受けずに終わり、「LOCAL_SLOT は 1〜5 にしてください（今の値: …）」を出さなければならない（MUST）。worktree ごとに別の slot で立ち上げても、ポートとホスト名がぶつからないようにするため。
 
 #### Scenario: LOCAL_SLOT が無い
 - **WHEN** .env にも環境変数にも LOCAL_SLOT が無い状態で api と web を起動する
@@ -9,11 +9,19 @@ api と web の開発サーバーは、リポジトリの根の .env か環境�
 
 #### Scenario: 範囲の外
 - **WHEN** LOCAL_SLOT=6 で api を起動する
-- **THEN** api は待ち受けずに終わり、LOCAL_SLOT の値 6 と 1〜5 にすることが出る
+- **THEN** api は待ち受けずに終わり、「LOCAL_SLOT は 1〜5 にしてください（今の値: 6）」が出る
+
+#### Scenario: 0 を付けた数字
+- **WHEN** LOCAL_SLOT=01 で api を起動する
+- **THEN** api は待ち受けずに終わり、「LOCAL_SLOT は 1〜5 にしてください（今の値: 01）」が出る
+
+#### Scenario: 前後の空白
+- **WHEN** LOCAL_SLOT に " 2 " を入れて api を起動する
+- **THEN** slot 2 として 8302 で待ち受ける
 
 #### Scenario: 数字でない
 - **WHEN** LOCAL_SLOT=abc で web の開発サーバーを起動する
-- **THEN** 開発サーバーは待ち受けずに終わり、LOCAL_SLOT の値と 1〜5 にすることが出る
+- **THEN** 開発サーバーは待ち受けずに終わり、「LOCAL_SLOT は 1〜5 にしてください（今の値: abc）」が出る
 
 ### Requirement: slot のホスト名
 slot N の dashboard のホスト名は local{N}.kotlin-dashboard.yamashita109.com でなければならない（MUST）。web の開発サーバーは、このホスト名で届いた要求を受け付けなければならない（MUST）。ほかの slot や、ほかのアプリのホスト名で届いた要求は断らなければならない（MUST）。
@@ -32,6 +40,10 @@ web の開発サーバーは、Caddy を通して https で開いた画面で、
 #### Scenario: Caddy を通してソースを直す
 - **WHEN** https://local1.kotlin-dashboard.yamashita109.com/ を開いたまま、web のソースを直して保存する
 - **THEN** 画面が再読み込みなしで更新され、HMR の接続は wss://local1.kotlin-dashboard.yamashita109.com の 443 番に張られている
+
+#### Scenario: 直接開いてソースを直す
+- **WHEN** http://127.0.0.1:5301/ を開いたまま、web のソースを直して保存する
+- **THEN** 画面が再読み込みなしで更新され、HMR の接続は ws://127.0.0.1:5301 に張られている
 
 ## MODIFIED Requirements
 
