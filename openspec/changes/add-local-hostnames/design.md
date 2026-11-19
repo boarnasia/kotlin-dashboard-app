@@ -78,7 +78,7 @@ local1.kotlin-mypage.yamashita109.com {
 - `admin` は既定（`localhost:2019`）のまま。`caddy trust` と `caddy reload` が使うため
 - `/api/*` は `/api` そのものに当たらない（Caddy の matchers のドキュメント）。api のパスは全て `/api/` の下なので、そのままにする
 - `reverse_proxy` は `Host` を変えずに渡し、`X-Forwarded-For`・`X-Forwarded-Proto`・`X-Forwarded-Host` を足す。WebSocket の upgrade も設定なしで中継する（`reverse_proxy` のドキュメント）。api は `X-Forwarded-*` を使わない
-- 起動: リポジトリの根で `sudo caddy run --config ops/Caddyfile`（macOS では `127.0.0.1` の 80・443 に root が要るため）。確かめ: `caddy validate --config ops/Caddyfile`（名前が `Caddyfile` なので `--adapter` は要らない）
+- 起動: リポジトリの根で `sudo caddy run --config ops/Caddyfile`（macOS では `127.0.0.1` の 80・443 に root が要るため）。確かめ: `sudo caddy validate --config ops/Caddyfile`（名前が `Caddyfile` なので `--adapter` は要らない）。validate は内部 CA を保存先に用意するので、一般のユーザーでは保存先を作れずに失敗する（2026-11-20 に確かめた）
 
 ### デモの手順と README
 

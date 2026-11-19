@@ -52,10 +52,10 @@ Caddy は 127.0.0.1 の 443 番（https）と 80 番（http）だけで待ち受
 - **THEN** 502 が返る
 
 ### Requirement: 設定は caddy validate を通る
-ops/Caddyfile は、caddy validate --config ops/Caddyfile で誤りなく通らなければならない（MUST）。
+ops/Caddyfile は、sudo caddy validate --config ops/Caddyfile で誤りなく通らなければならない（MUST）。validate は内部 CA を固定の保存場所に用意するので、起動と同じく root が要る。
 
 #### Scenario: 設定を確かめる
-- **WHEN** リポジトリの根で caddy validate --config ops/Caddyfile を実行する
+- **WHEN** リポジトリの根で sudo caddy validate --config ops/Caddyfile を実行する
 - **THEN** Valid configuration と出て、終了コードは 0 になる
 
 ### Requirement: CA の保存場所は固定し、ルート証明書は誰でも読める

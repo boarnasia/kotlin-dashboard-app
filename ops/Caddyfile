@@ -1,0 +1,85 @@
+# Kotlin 試作の 3 つのアプリ × 5 つの slot の入口（ADR 0007）。起動はリポジトリの根で sudo caddy run --config ops/Caddyfile
+{
+	default_bind 127.0.0.1
+	# キーチェーンへの登録は README の手順の sudo caddy trust で明示して行う
+	skip_install_trust
+	# sudo で起動すると HOME が変わりうるので、CA の場所を HOME によらず固定する
+	storage file_system "/Library/Application Support/kotlin-caddy"
+}
+
+(slot) {
+	tls internal
+	handle /api/* {
+		reverse_proxy 127.0.0.1:{args[0]}
+	}
+	handle {
+		reverse_proxy 127.0.0.1:{args[1]}
+	}
+}
+
+# 自動の http→https の転送の待ち受けは default_bind を継がないと、Caddy のドキュメントにあるため
+http:// {
+}
+
+# mypage（アプリの番号 1）: api 810N・web 510N
+local1.kotlin-mypage.yamashita109.com {
+	import slot 8101 5101
+}
+
+local2.kotlin-mypage.yamashita109.com {
+	import slot 8102 5102
+}
+
+local3.kotlin-mypage.yamashita109.com {
+	import slot 8103 5103
+}
+
+local4.kotlin-mypage.yamashita109.com {
+	import slot 8104 5104
+}
+
+local5.kotlin-mypage.yamashita109.com {
+	import slot 8105 5105
+}
+
+# admin（アプリの番号 2）: api 820N・web 520N
+local1.kotlin-admin.yamashita109.com {
+	import slot 8201 5201
+}
+
+local2.kotlin-admin.yamashita109.com {
+	import slot 8202 5202
+}
+
+local3.kotlin-admin.yamashita109.com {
+	import slot 8203 5203
+}
+
+local4.kotlin-admin.yamashita109.com {
+	import slot 8204 5204
+}
+
+local5.kotlin-admin.yamashita109.com {
+	import slot 8205 5205
+}
+
+# dashboard（アプリの番号 3）: api 830N・web 530N
+local1.kotlin-dashboard.yamashita109.com {
+	import slot 8301 5301
+}
+
+local2.kotlin-dashboard.yamashita109.com {
+	import slot 8302 5302
+}
+
+local3.kotlin-dashboard.yamashita109.com {
+	import slot 8303 5303
+}
+
+local4.kotlin-dashboard.yamashita109.com {
+	import slot 8304 5304
+}
+
+local5.kotlin-dashboard.yamashita109.com {
+	import slot 8305 5305
+}

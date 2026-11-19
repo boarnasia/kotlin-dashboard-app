@@ -18,10 +18,12 @@
 
 ## 3. Caddy（dashboard-local-proxy）
 
-- [ ] 3.1 `ops/Caddyfile` を design のとおりに書き（15 個のサイト、`default_bind`・`skip_install_trust`・`storage`・空の `http://`）、`caddy fmt` で整え、`caddy validate --config ops/Caddyfile` が通る。15 個のホスト名と中継先のポートが表のとおりであることを、ファイルから抜き出して確かめる
-- [ ] 3.2 ポートと保存先だけを差し替えた写し（18080・18443・スクラッチの場所）で Caddy を起動し、待ち受けが `127.0.0.1` だけであること（`lsof`）、http が https に転送されること、起動していない slot が 502 になることを curl（`--cacert` にルート証明書）で確かめる。README の root.crt の権限の手順を同じ保存先で試し、root.crt が読めて鍵が 0600 のままであること、起動し直しても権限が戻らないことを確かめる
-- [ ] 3.3 slot 1 の dashboard の api と web を起動し、Caddy を通した `/api/settings` と画面が返ること、api に届く `Host` がポートなしのホスト名であることを確かめる。sudo が使えれば `sudo caddy run --config ops/Caddyfile` の 443 番で、使えなければ 3.2 の写しで確かめ、443 番の手順を報告に書く
-- [ ] 3.4 Caddy を通した画面と `http://127.0.0.1:5301/` の両方で、HMR の接続が張られること（Caddy 越しは wss、直接は ws）と、ソースを保存して画面が更新されることを確かめる。動かなければ報告する
+- [x] 3.1 `ops/Caddyfile` を design のとおりに書き（15 個のサイト、`default_bind`・`skip_install_trust`・`storage`・空の `http://`）、`caddy fmt` で整え、`caddy adapt` で保存先・待ち受け・15 個の経路を確かめる。`caddy validate` は CA を保存先に作るので一般のユーザーでは通らない。ポートと保存先だけを差し替えた写しで通し、本物は `sudo caddy validate --config ops/Caddyfile` を上原に渡す（sudo が使えればここで通す）。15 個のホスト名と中継先のポートが表のとおりであることを、ファイルから抜き出して確かめる
+- [x] 3.2 ポートと保存先だけを差し替えた写し（18080・18443・スクラッチの場所）で Caddy を起動し、待ち受けが `127.0.0.1` だけであること（`lsof`）、http が https に転送されること、起動していない slot が 502 になることを curl（`--cacert` にルート証明書）で確かめる。README の root.crt の権限の手順を同じ保存先で試し、root.crt が読めて鍵が 0600 のままであること、起動し直しても権限が戻らないことを確かめる
+- [x] 3.3 slot 1 の dashboard の api と web を起動し、Caddy を通した `/api/settings` と画面が返ること、api に届く `Host` がポートなしのホスト名であることを確かめる。sudo が使えれば `sudo caddy run --config ops/Caddyfile` の 443 番で、使えなければ 3.2 の写しで確かめ、443 番の手順を報告に書く
+- [x] 3.4 Caddy を通した画面と `http://127.0.0.1:5301/` の両方で、HMR の接続が張られること（Caddy 越しは wss、直接は ws）と、ソースを保存して画面が更新されることを確かめる。動かなければ報告する
+
+2026-11-20 の確かめ: sudo はパスワードが要って使えなかったので、3.1〜3.4 はポートと保存先だけを差し替えた写し（18080・18443）で行った。Caddy 越しは curl の `--connect-to` で、URL と Host をポートなしのまま 18443 に繋いだ。HMR は、Caddy 越しの wss と直接の ws の両方で WebSocket が 101 になり、ソースの保存で update が届くことを Node のスクリプトで確かめた（ブラウザの画面の更新は 443 番が要るので見ていない）。443 番での `sudo caddy validate`・`sudo caddy run` とブラウザでの確かめは上原に渡す。
 
 ## 4. 文書
 
