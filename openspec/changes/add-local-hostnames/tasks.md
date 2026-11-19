@@ -12,9 +12,9 @@
 
 ## 2. web の slot とポート（dashboard-settings）
 
-- [ ] 2.1 slot・ポート・api の URL・ホスト名を求める関数を作り、1.1 と同じ例を Vitest で確かめる
-- [ ] 2.2 `vite.config.ts` を `loadEnv` でリポジトリの根の `LOCAL_SLOT` を読む形にし、`server`・`preview` のポート・`/api` の中継先・`allowedHosts` を関数から決める（`server.ws` は設定しない）。設定のテストを足し、`npm test`・`npm run typecheck`・`npm run build` が通る
-- [ ] 2.3 `LOCAL_SLOT=2` と `LOCAL_SLOT=abc` で `npm run dev` を起動し、前者は `127.0.0.1:5302` で待ち受けて `/api` が 8302 へ行くこと、後者は message を出して起動しないことを確かめる。slot 1 で、ほかの slot のホスト名の要求を Vite が断ることを curl で確かめる
+- [x] 2.1 slot・ポート・api の URL・ホスト名を求める関数を作り、1.1 と同じ例を Vitest で確かめる
+- [x] 2.2 `vite.config.ts` を `loadEnv` でリポジトリの根の `LOCAL_SLOT` を読む形にし、`server`・`preview` のポート・`/api` の中継先・`allowedHosts` を関数から決める（`server.ws` は設定しない）。設定のテストを足し、`npm test`・`npm run typecheck`・`npm run build` が通る
+- [x] 2.3 `LOCAL_SLOT=2` と `LOCAL_SLOT=abc` で `npm run dev` を起動し、前者は `127.0.0.1:5302` で待ち受けて `/api` が 8302 へ行くこと、後者は message を出して起動しないことを確かめる。slot 1 で、ほかの slot のホスト名の要求を Vite が断ることを curl で確かめる
 
 ## 3. Caddy（dashboard-local-proxy）
 
