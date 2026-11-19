@@ -27,8 +27,8 @@
 
 ## 4. 文書
 
-- [ ] 4.1 README の「動かす」「決めごと」を新しいポート・ホスト名・`LOCAL_SLOT` に直し、「Caddy とホスト名」の節（表・hosts の 15 行・`sudo caddy run`・`sudo caddy trust`・root.crt を読めるようにする手順とパス・curl と Node・Firefox と Java・502・ほかの Caddy とぶつかるとき）を足す。`.env.example` に `LOCAL_SLOT` を足す
-- [ ] 4.2 `docs/kotlin-demo.md` に 3 アプリの slot 1 の URL の表を足し、`DemoTab` のテストで表が出ることを確かめる。`grep -rn -E '8081|8082|8090|5181|5182|5190'` で、archive の外に前のポートが残っていないことを確かめる
+- [x] 4.1 README の「動かす」「決めごと」を新しいポート・ホスト名・`LOCAL_SLOT` に直し、「Caddy とホスト名」の節（表・hosts の 15 行・`sudo caddy run`・`sudo caddy trust`・root.crt を読めるようにする手順とパス・curl と Node・Firefox と Java・502・ほかの Caddy とぶつかるとき）を足す。`.env.example` に `LOCAL_SLOT` を足す
+- [x] 4.2 `docs/kotlin-demo.md` に 3 アプリの slot 1 の URL の表を足し、`DemoTab` のテストで表が出ることを確かめる。`grep -rn -E '8081|8082|8090|5181|5182|5190'` で、archive の外に前のポートが残っていないことを確かめる
 
 ## Workflow follow-up
 

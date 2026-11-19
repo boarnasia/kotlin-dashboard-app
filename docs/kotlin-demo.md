@@ -7,6 +7,16 @@
 
 CLI の仕様は各リポジトリの `openspec/specs/`、`--json` の形は kotlin-cli-app の `docs/json-contract.md` を正とする。CLI を変えたら、ここの手順を動かして確かめ直し、更新日と対象の commit を書き換える。
 
+## アプリの URL（slot 1）
+
+| アプリ | Caddy を通す（https） | 直接 |
+|---|---|---|
+| mypage | https://local1.kotlin-mypage.yamashita109.com/ | http://127.0.0.1:5101/ |
+| admin | https://local1.kotlin-admin.yamashita109.com/ | http://127.0.0.1:5201/ |
+| dashboard | https://local1.kotlin-dashboard.yamashita109.com/ | http://127.0.0.1:5301/ |
+
+Caddy は kotlin-dashboard-app のリポジトリの根で `sudo caddy run --config ops/Caddyfile` で起動する（hosts と CA の準備は kotlin-dashboard-app の README）。slot 2〜5 は `local{N}`、ポートは mypage 510N・admin 520N・dashboard 530N（ADR 0007）。この表は dashboard の写しで足したもの。
+
 ## 準備
 
 ```sh
