@@ -6,9 +6,9 @@
 
 ## 1. api の slot とポート（dashboard-settings）
 
-- [ ] 1.1 `LOCAL_SLOT` から slot を求める処理を作り、未設定・空・前後の空白・`3`・`0`・`6`・`01`・`abc`・`1.5` の例を単体テストで確かめる（範囲の外は例外で、message は「LOCAL_SLOT は 1〜5 にしてください（今の値: …）」）
-- [ ] 1.2 `application.properties` から `server.port` を外し、slot から `8300 + N` を入れる。`./gradlew bootRun` を `LOCAL_SLOT` なし・`LOCAL_SLOT=2`・`0`・`6`・`01`・`abc` で起動し、前の 2 つは `127.0.0.1:8301`・`127.0.0.1:8302` だけで待ち受け（`lsof` で確かめる）、残りは待ち受けずに message を出して終わることを確かめる
-- [ ] 1.3 `HostCheckFilter` の許す組を slot から作り、`FORBIDDEN_HOST` の message を直す。`ApiTest`・`UnconfiguredApiTest` の `Host` を slot 1 に直し、slot 1 のホスト名が通ること、ほかの slot・ほかのアプリ・8090・5190・`:443` 付きが 403 になることを足し、`LOCAL_SLOT=2` のテストで 8302・5302・`local2` を確かめる。`./gradlew test` が通る
+- [x] 1.1 `LOCAL_SLOT` から slot を求める処理を作り、未設定・空・前後の空白・`3`・`0`・`6`・`01`・`abc`・`1.5` の例を単体テストで確かめる（範囲の外は例外で、message は「LOCAL_SLOT は 1〜5 にしてください（今の値: …）」）
+- [x] 1.2 `application.properties` から `server.port` を外し、slot から `8300 + N` を入れる。`./gradlew bootRun` を `LOCAL_SLOT` なし・`LOCAL_SLOT=2`・`0`・`6`・`01`・`abc` で起動し、前の 2 つは `127.0.0.1:8301`・`127.0.0.1:8302` だけで待ち受け（`lsof` で確かめる）、残りは待ち受けずに message を出して終わることを確かめる
+- [x] 1.3 `HostCheckFilter` の許す組を slot から作り、`FORBIDDEN_HOST` の message を直す。`ApiTest`・`UnconfiguredApiTest` の `Host` を slot 1 に直し、slot 1 のホスト名が通ること、ほかの slot・ほかのアプリ・8090・5190・`:443` 付きが 403 になることを足し、`LOCAL_SLOT=2` のテストで 8302・5302・`local2` を確かめる。`./gradlew test` が通る
 
 ## 2. web の slot とポート（dashboard-settings）
 

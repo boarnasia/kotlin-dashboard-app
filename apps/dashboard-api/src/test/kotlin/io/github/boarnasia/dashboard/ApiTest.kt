@@ -54,7 +54,7 @@ class ApiTest {
         FakeCli.write(cliDir, FakeCli.ok("db status", """{"path":"x","currentVersion":"7","pendingCount":0,"migrations":[]}"""))
     }
 
-    private fun MockHttpServletRequestBuilder.local() = header("Host", "127.0.0.1:5190")
+    private fun MockHttpServletRequestBuilder.local() = header("Host", "127.0.0.1:5301")
 
     private fun call(builder: MockHttpServletRequestBuilder): Pair<MockHttpServletResponse, JsonNode> {
         val response = mvc.perform(builder).andReturn().response
@@ -67,13 +67,20 @@ class ApiTest {
 
     @Test
     fun `Host が違う要求は 403 で断り、CLI を実行しない`() {
-        listOf("evil.example:8090", "127.0.0.1:9999", "192.168.0.2:8090").forEach { host ->
+        listOf(
+            "evil.example:8301", "127.0.0.1:9999", "192.168.0.2:8301",
+            "local2.kotlin-dashboard.yamashita109.com", "local1.kotlin-admin.yamashita109.com", "local1.kotlin-mypage.yamashita109.com",
+            "local1.kotlin-dashboard.yamashita109.com:443", "127.0.0.1:8090", "127.0.0.1:5190", "localhost:8090", "localhost:5190",
+        ).forEach { host ->
             val (res, body) = call(post("/api/cli/commands/db-reset/runs").header("Host", host).contentType(MediaType.APPLICATION_JSON).content("""{"confirm":true}"""))
             res.status shouldBe 403
             body["error"]["code"].asString() shouldBe "FORBIDDEN_HOST"
+            body["error"]["message"].asString() shouldContain "local1.kotlin-dashboard.yamashita109.com"
         }
         call(get("/api/settings")).first.status shouldBe 403
-        call(get("/api/settings").header("Host", "localhost:8090")).first.status shouldBe 200
+        listOf("local1.kotlin-dashboard.yamashita109.com", "LOCAL1.kotlin-dashboard.yamashita109.com", "127.0.0.1:8301", "localhost:8301", "127.0.0.1:5301", "localhost:5301").forEach {
+            call(get("/api/settings").header("Host", it)).first.status shouldBe 200
+        }
         FakeCli.ran(cliDir) shouldBe false
     }
 

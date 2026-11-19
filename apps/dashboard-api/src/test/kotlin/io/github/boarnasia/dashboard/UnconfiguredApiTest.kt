@@ -25,11 +25,11 @@ class UnconfiguredApiTest {
 
     @Test
     fun `設定が無くても起動し、足りない設定を示す`() {
-        val settings = json.readTree(mvc.perform(get("/api/settings").header("Host", "127.0.0.1:8090")).andReturn().response.contentAsString)
+        val settings = json.readTree(mvc.perform(get("/api/settings").header("Host", "127.0.0.1:8301")).andReturn().response.contentAsString)
         settings["items"].values().take(2).map { it["status"].asString() } shouldContainExactly listOf("missing", "missing")
 
         val res = mvc.perform(
-            post("/api/cli/commands/db-status/runs").header("Host", "127.0.0.1:8090").contentType(MediaType.APPLICATION_JSON).content("{}"),
+            post("/api/cli/commands/db-status/runs").header("Host", "127.0.0.1:8301").contentType(MediaType.APPLICATION_JSON).content("{}"),
         ).andReturn().response
         res.characterEncoding = "UTF-8"
         res.status shouldBe 503
@@ -37,6 +37,6 @@ class UnconfiguredApiTest {
         body["error"]["code"].asString() shouldBe "SETTINGS_MISSING"
         body["error"]["message"].asString() shouldContain "CORE_DB_PATH"
 
-        mvc.perform(get("/api/db/tables").header("Host", "127.0.0.1:8090")).andReturn().response.status shouldBe 503
+        mvc.perform(get("/api/db/tables").header("Host", "127.0.0.1:8301")).andReturn().response.status shouldBe 503
     }
 }
