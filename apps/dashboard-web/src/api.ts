@@ -54,7 +54,7 @@ export type ParamSpec =
 export type CliCommand = {
   id: string
   label: string
-  group: 'db' | 'seed' | 'list'
+  group: 'flow' | 'db' | 'seed' | 'list'
   requiresConfirm: boolean
   writes: boolean
   params: ParamSpec[]
@@ -68,6 +68,9 @@ export type CliOutput = {
   error?: { code: string; message: string }
 }
 
+export type CliStep = { args: string[]; exitCode: number; durationMs: number; output: CliOutput; stderr: string }
+export type CliTarget = { id: string | null; app: string; slot: number | null; branch: string | null; path: string }
+
 export type CliRunResult = {
   commandId: string
   args: string[]
@@ -75,11 +78,51 @@ export type CliRunResult = {
   durationMs: number
   output: CliOutput
   stderr: string
+  steps: CliStep[]
+  target: CliTarget | null
 }
 
 export type ColumnInfo = { name: string; type: string; masked: boolean }
 export type TableInfo = { name: string; rowCount: number; columns: ColumnInfo[] }
-export type TableRows = { table: string; columns: ColumnInfo[]; rows: unknown[][]; total: number; limit: number; offset: number }
+export type SortInfo = { column: string | null; order: 'asc' | 'desc' }
+export type TableRows = { table: string; columns: ColumnInfo[]; rows: unknown[][]; total: number; limit: number; offset: number; sort: SortInfo }
+export type DbTables = {
+  id: string; app: AppKey; kind: DbKind; slot: number | null; branch: string | null; path: string; source: DbSource
+  file: { sizeBytes: number; modifiedAt: string | null }
+  items: TableInfo[]
+}
+
+export type AppKey = 'mypage' | 'admin' | 'dashboard'
+export type DbKind = 'core' | 'mypage' | 'admin'
+export type DbSource = 'env' | 'default'
+export type PortState = { port: number; listening: boolean }
+export type SlotDb = { id: string; kind: DbKind; file: string; path: string; source: DbSource; exists: boolean; modifiedAt: string | null }
+export type Worktree = {
+  app: AppKey; path: string; exists: boolean; main: boolean; self: boolean
+  branch: string | null; head: string | null
+  slot: number | null; slotRaw: string | null; slotValid: boolean
+  api: PortState | null; web: PortState | null; url: string | null
+  databases: SlotDb[]
+}
+export type SlotWarning = { code: 'DUPLICATE_SLOT' | 'REPO_NOT_FOUND' | 'GIT_FAILED' | string; message: string; app: AppKey | null; slot: number | null; paths: string[] }
+export type SlotsView = {
+  checkedAt: string
+  self: { app: 'dashboard'; slot: number; worktreePath: string }
+  caddy: PortState
+  apps: { app: AppKey; number: number; repo: string; repoPath: string; found: boolean }[]
+  worktrees: Worktree[]
+  warnings: SlotWarning[]
+}
+
+export const dbTablesPath = (dbId: string) => `/api/db/sources/${encodeURIComponent(dbId)}/tables`
+export const dbRowsPath = (dbId: string, table: string, q: { limit: number; offset: number; sort?: string | null; order?: 'asc' | 'desc' }) => {
+  const params = new URLSearchParams({ limit: String(q.limit), offset: String(q.offset) })
+  if (q.sort) {
+    params.set('sort', q.sort)
+    params.set('order', q.order ?? 'asc')
+  }
+  return `${dbTablesPath(dbId)}/${encodeURIComponent(table)}/rows?${params}`
+}
 
 export type SeedStaff = {
   displayNumber: string; email: string; name: string; password: string

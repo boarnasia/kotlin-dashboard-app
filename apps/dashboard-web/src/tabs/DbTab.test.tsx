@@ -1,50 +1,183 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
+import { App } from '../App'
 import { fakeApi } from '../test/fakeApi'
-import { DbTab } from './DbTab'
 
-const columns = [
+const staffCols = [
   { name: 'id', type: 'INTEGER', masked: false },
   { name: 'email', type: 'TEXT', masked: false },
   { name: 'password_hash', type: 'TEXT', masked: true },
 ]
+const tables = (id: string, app: string, kind: string, names: string[], source = 'env') => ({
+  body: {
+    id, app, kind, slot: 1, branch: 'main', path: `/demo/repos/kotlin-${app}-app/var/${kind}.db`, source,
+    file: { sizeBytes: 4096, modifiedAt: '2026-11-22T05:02:11.000Z' },
+    items: names.map((name) => ({ name, rowCount: name === 'staff' ? 150 : 3, columns: [] })),
+  },
+})
+const staffRows = (offset: number, extra: Record<string, unknown> = {}) => ({
+  body: {
+    table: 'staff', columns: staffCols, total: 150, limit: 100, offset, sort: { column: null, order: 'asc' },
+    rows: [
+      [String(115575700000000000 + offset), `s${offset}@example.com`, null],
+      ['2', 'b@example.com', null],
+    ],
+    ...extra,
+  },
+})
+const routes = {
+  'GET /api/db/sources/d1-core/tables': tables('d1-core', 'dashboard', 'core', ['member', 'order_line', 'orders', 'staff']),
+  'GET /api/db/sources/d1-core/tables/member/rows': { body: { table: 'member', columns: staffCols.slice(0, 2), total: 0, limit: 100, offset: 0, sort: { column: null, order: 'asc' }, rows: [] } },
+  'GET /api/db/sources/d1-core/tables/staff/rows?limit=100&offset=0': staffRows(0),
+  'GET /api/db/sources/d1-core/tables/staff/rows?limit=100&offset=100': staffRows(100),
+  'GET /api/db/sources/d1-core/tables/staff/rows': staffRows(0),
+  'GET /api/db/sources/a1-admin/tables': tables('a1-admin', 'admin', 'admin', ['audit_log', 'flyway_schema_history', 'session'], 'default'),
+  'GET /api/db/sources/a1-admin/tables/audit_log/rows': { body: { table: 'audit_log', columns: [], total: 0, limit: 100, offset: 0, sort: { column: null, order: 'asc' }, rows: [] } },
+  'GET /api/db/sources/a1-admin/tables/session/rows': {
+    body: { table: 'session', columns: [{ name: 'token_hash', type: 'TEXT', masked: true }, { name: 'staff_id', type: 'INTEGER', masked: false }], total: 1, limit: 100, offset: 0, sort: { column: null, order: 'asc' }, rows: [[null, '6']] },
+  },
+}
+
+const openDb = async (hash: string) => {
+  window.location.hash = hash
+  const calls = fakeApi(routes)
+  render(<App />)
+  return calls
+}
 
 describe('DbTab', () => {
-  it('表を選ぶと行を出し、隠した列は（隠す）にし、ページを送れる', async () => {
-    const page = (offset: number) => ({
-      body: {
-        table: 'staff', columns, total: 150, limit: 100, offset,
-        rows: [[String(115575700000000000 + offset), `s${offset}@example.com`, null]],
-      },
-    })
-    const calls = fakeApi({
-      'GET /api/db/tables': { body: { path: '/demo/core.db', items: [{ name: 'member', rowCount: 10, columns: [] }, { name: 'staff', rowCount: 150, columns }] } },
-      'GET /api/db/tables/staff/rows?limit=100&offset=0': page(0),
-      'GET /api/db/tables/staff/rows?limit=100&offset=100': page(100),
-    })
-    render(<DbTab />)
+  it('ハッシュの DB と表を開き、行・型・伏せ字を出し、ページを送れる', async () => {
+    const calls = await openDb('#db/d1-core/staff')
 
-    const list = await screen.findByRole('list', { name: '表の一覧' })
-    expect(list).toHaveTextContent('member10')
-    await userEvent.click(within(list).getByRole('button', { name: /staff/ }))
-
-    const table = await screen.findByRole('table', { name: 'staff' })
+    const table = await screen.findByRole('table', { name: 'staff の行' })
     expect(table).toHaveTextContent('s0@example.com')
-    expect(within(table).getByText('（隠す）')).toBeInTheDocument()
-    expect(screen.getByText('1〜1 / 150 行')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '前へ' })).toBeDisabled()
+    expect(within(table).getAllByText('••••••')).toHaveLength(2)
+    expect(within(table).getByRole('columnheader', { name: /password_hash/ })).toHaveTextContent('TEXT · 隠す')
+    expect(screen.getByRole('navigation', { name: '場所' })).toHaveTextContent('slot 1/dashboard/core.db/staff')
+    expect(screen.getByText('読み取り専用')).toBeInTheDocument()
+    expect(screen.getByText(/150 行 · 3 列 · ファイルの更新/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '前の 100 行' })).toBeDisabled()
 
-    await userEvent.click(screen.getByRole('button', { name: '次へ' }))
+    await userEvent.click(screen.getByRole('button', { name: '次の 100 行' }))
     expect(await screen.findByText('s100@example.com')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '次へ' })).toBeDisabled()
-    expect(calls.map((c) => c.path)).toContain('/api/db/tables/staff/rows?limit=100&offset=100')
+    expect(screen.getByRole('button', { name: '次の 100 行' })).toBeDisabled()
+    expect(calls.map((c) => c.path)).toContain('/api/db/sources/d1-core/tables/staff/rows?limit=100&offset=100')
   })
 
-  it('core.db が無ければ error を出す', async () => {
-    fakeApi({ 'GET /api/db/tables': { status: 404, body: { error: { code: 'CORE_DB_NOT_FOUND', message: 'core.db がありません' } } } })
-    render(<DbTab />)
+  it('アプリ別の DB を選ぶと表の一覧が変わり、選んだものをハッシュに残す', async () => {
+    await openDb('#db')
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('404 CORE_DB_NOT_FOUND')
+    const dbs = await screen.findByLabelText('DB の一覧')
+    expect(within(dbs).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['mypage の core.db', 'mypage の mypage.db', 'admin の core.db', 'admin の admin.db', 'dashboard の core.db'])
+    await userEvent.click(within(dbs).getByRole('button', { name: 'admin の admin.db' }))
+
+    const list = screen.getByLabelText('表の一覧')
+    await within(list).findByText('session')
+    expect(within(list).getAllByRole('button').map((b) => b.textContent)).toEqual(['audit_log3', 'flyway_schema_history3', 'session3'])
+    expect(window.location.hash).toBe('#db/a1-admin')
+    await userEvent.click(within(list).getByRole('button', { name: /session/ }))
+    expect(window.location.hash).toBe('#db/a1-admin/session')
+    expect(screen.getByText('既定', { selector: 'span[title]' })).toBeInTheDocument()
+  })
+
+  it('再読み込みしても同じ DB と表を開く', async () => {
+    await openDb('#db/a1-admin/session')
+
+    const table = await screen.findByRole('table', { name: 'session の行' })
+    expect(table).toHaveTextContent('6')
+    expect(within(screen.getByLabelText('DB の一覧')).getByRole('button', { name: 'admin の admin.db' })).toHaveAttribute('aria-current', 'true')
+  })
+
+  it('ハッシュの DB が一覧に無ければ知らせて dashboard の core.db を開く', async () => {
+    await openDb('#db/gone-0000000000-core/x')
+
+    expect(await screen.findByText(/選んでいた DB（gone-0000000000-core）は一覧にありません/)).toBeInTheDocument()
+    expect(await screen.findByRole('navigation', { name: '場所' })).toHaveTextContent('dashboard/core.db')
+  })
+
+  it('worktree の無い slot は選べず、slot を選ぶとその slot の DB を開く', async () => {
+    await openDb('#db/d1-core')
+
+    const seg = await screen.findByRole('group', { name: 'slot を選ぶ' })
+    expect(within(seg).getAllByRole('button').map((b) => (b as HTMLButtonElement).disabled)).toEqual([false, false, true, true, true])
+    await userEvent.click(within(seg).getByRole('button', { name: '2' }))
+    expect(window.location.hash).toBe('#db/m2-core')
+  })
+
+  it('表の名前で絞る', async () => {
+    await openDb('#db/d1-core')
+
+    await userEvent.type(await screen.findByPlaceholderText('表の名前で絞る'), 'order')
+
+    expect(within(screen.getByLabelText('表の一覧')).getAllByRole('button').map((b) => b.textContent)).toEqual(['order_line3', 'orders3'])
+  })
+
+  it('列の名前を押すと API に並べ替えを求め、もう 1 回で逆にする。隠した列は押せない', async () => {
+    const calls = await openDb('#db/d1-core/staff')
+    const table = await screen.findByRole('table', { name: 'staff の行' })
+
+    await userEvent.click(within(table).getByRole('button', { name: 'email' }))
+    await userEvent.click(within(table).getByRole('button', { name: /email/ }))
+
+    const paths = calls.map((c) => c.path)
+    expect(paths).toContain('/api/db/sources/d1-core/tables/staff/rows?limit=100&offset=0&sort=email&order=asc')
+    expect(paths).toContain('/api/db/sources/d1-core/tables/staff/rows?limit=100&offset=0&sort=email&order=desc')
+    expect(within(table).queryByRole('button', { name: /password_hash/ })).toBeNull()
+  })
+
+  it('この頁の行を絞り、/ で絞り込みの欄に移り、↑↓ で行を移る', async () => {
+    await openDb('#db/d1-core/staff')
+    const table = await screen.findByRole('table', { name: 'staff の行' })
+
+    fireEvent.keyDown(document, { key: 'ArrowDown' })
+    expect(screen.getByRole('complementary', { name: '選んだ行' })).toHaveTextContent('行 1')
+    fireEvent.keyDown(document, { key: 'ArrowDown' })
+    expect(screen.getByRole('complementary', { name: '選んだ行' })).toHaveTextContent('行 2')
+    expect(within(table).getAllByRole('row')[2]).toHaveAttribute('aria-selected', 'true')
+    fireEvent.keyDown(document, { key: 'ArrowUp' })
+    expect(screen.getByRole('complementary', { name: '選んだ行' })).toHaveTextContent('行 1')
+
+    fireEvent.keyDown(document, { key: '/' })
+    const filter = screen.getByPlaceholderText('この頁の行を絞る（どの列でも）')
+    expect(filter).toHaveFocus()
+    await userEvent.type(filter, 'b@ex')
+    expect(within(table).getAllByRole('row')).toHaveLength(2)
+    // 入力欄にいる間は ↑↓ で行を移らない
+    fireEvent.keyDown(filter, { key: 'ArrowDown' })
+    expect(screen.getByRole('complementary', { name: '選んだ行' })).toHaveTextContent('行 1')
+  })
+
+  it('行の詳しい表示で値と JSON をコピーし、隠した列は（隠す）で JSON では null', async () => {
+    const user = userEvent.setup()
+    await openDb('#db/d1-core/staff')
+    const table = await screen.findByRole('table', { name: 'staff の行' })
+
+    await user.click(within(table).getByText('b@example.com'))
+    const detail = screen.getByRole('complementary', { name: '選んだ行' })
+    expect(within(detail).getByText('（隠す）')).toBeInTheDocument()
+    expect(within(detail).queryByRole('button', { name: 'password_hash をコピー' })).toBeNull()
+
+    await user.click(within(detail).getByRole('button', { name: 'email をコピー' }))
+    expect(await navigator.clipboard.readText()).toBe('b@example.com')
+    await user.click(within(detail).getByRole('button', { name: /JSON でコピー/ }))
+    expect(JSON.parse(await navigator.clipboard.readText())).toEqual({ id: '2', email: 'b@example.com', password_hash: null })
+  })
+
+  it('パスをコピーする', async () => {
+    const user = userEvent.setup()
+    await openDb('#db/m1-mypage')
+
+    await user.click(await screen.findByRole('button', { name: 'パスをコピー' }))
+
+    expect(await navigator.clipboard.readText()).toBe('/demo/repos/kotlin-mypage-app/var/mypage.db')
+  })
+
+  it('DB のファイルが無ければ error を出す', async () => {
+    window.location.hash = '#db/d1-core'
+    fakeApi({ 'GET /api/db/sources/d1-core/tables': { status: 404, body: { error: { code: 'DB_FILE_NOT_FOUND', message: 'core.db がありません' } } } })
+    render(<App />)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('404 DB_FILE_NOT_FOUND')
   })
 })

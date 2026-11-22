@@ -1,32 +1,48 @@
 import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { fakeApi } from '../test/fakeApi'
+import { slotsView } from '../test/fixtures'
 import { AccountsTab } from './AccountsTab'
 
 describe('AccountsTab', () => {
   it('管理者と会員を別々の表で出し、注記と停止中を出す', async () => {
-    fakeApi({
-      'GET /api/seed-accounts': {
-        body: {
-          dir: '/seed',
-          notes: ['番号は定義の順に振ったもの', 'CLI を作り直していないとずれる'],
-          staff: [
-            { displayNumber: 'S-000001', email: 'admin@example.com', name: '管理者', password: 'demo-pass-001', permissions: ['member:read', 'staff:admin'], status: 'active', suspendReason: null },
-            { displayNumber: 'S-000007', email: 'former@example.com', name: '停止中の管理者', password: 'demo-pass-007', permissions: ['member:read'], status: 'suspended', suspendReason: '異動' },
-          ],
-          users: [{ displayNumber: 'M-000010', email: 'member10@example.com', name: '佐藤 葵', password: 'demo-pass-110', status: 'suspended', suspendReason: 'テスト用に停止' }],
-        },
-      },
-    })
-    render(<AccountsTab />)
+    fakeApi({})
+    render(<AccountsTab view={slotsView()} />)
 
     const notes = await screen.findByRole('list', { name: '注記' })
-    expect(notes).toHaveTextContent('番号は定義の順に振ったもの')
-    expect(notes).toHaveTextContent('CLI を作り直していないとずれる')
+    expect(notes).toHaveTextContent('番号は空の core.db に seed all を入れたときのもの')
+    expect(notes).toHaveTextContent('CLI を作り直していないと実際の seed とずれる')
     const staff = screen.getByRole('table', { name: '管理者' })
     expect(staff).toHaveTextContent('demo-pass-001')
-    expect(staff).toHaveTextContent('member:read・staff:admin')
-    expect(within(staff).getByText('停止中（異動）')).toBeInTheDocument()
-    expect(within(screen.getByRole('table', { name: '会員' })).getByText('停止中（テスト用に停止）')).toBeInTheDocument()
+    expect(within(staff).getByText('staff:admin')).toBeInTheDocument()
+    expect(within(staff).getByText('停止（異動）').closest('tr')).toHaveClass('off')
+    expect(within(screen.getByRole('table', { name: '会員' })).getByText('停止（テスト用に停止）')).toBeInTheDocument()
+  })
+
+  it('メールアドレスとパスワードを押すとコピーする', async () => {
+    const user = userEvent.setup()
+    fakeApi({})
+    render(<AccountsTab view={slotsView()} />)
+
+    await user.click(await screen.findByRole('button', { name: 'member01@example.com のパスワードをコピー' }))
+    expect(await navigator.clipboard.readText()).toBe('demo-pass-101')
+    await user.click(screen.getByRole('button', { name: 'admin@example.com をコピー' }))
+    expect(await navigator.clipboard.readText()).toBe('admin@example.com')
+  })
+
+  it('選んだ slot のログインの URL にし、worktree の無い slot は選べない', async () => {
+    fakeApi({})
+    render(<AccountsTab view={slotsView()} />)
+
+    const seg = await screen.findByRole('group', { name: 'ログインを開く slot' })
+    expect(within(seg).getAllByRole('button').map((b) => (b as HTMLButtonElement).disabled)).toEqual([false, false, true, true, true])
+    expect(screen.getByRole('link', { name: /admin を開く/ })).toHaveAttribute('href', 'https://local1.kotlin-admin.yamashita109.com/login')
+
+    await userEvent.click(within(seg).getByRole('button', { name: '2' }))
+
+    expect(within(seg).getByRole('button', { name: '2' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('link', { name: 'admin を開く（slot 2）' })).toHaveAttribute('href', 'https://local2.kotlin-admin.yamashita109.com/login')
+    expect(screen.getByRole('link', { name: 'mypage を開く（slot 2）' })).toHaveAttribute('href', 'https://local2.kotlin-mypage.yamashita109.com/login')
   })
 })

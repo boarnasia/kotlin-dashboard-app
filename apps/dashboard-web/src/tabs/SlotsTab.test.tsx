@@ -1,0 +1,130 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
+import type { SlotsView } from '../api'
+import { fakeApi } from '../test/fakeApi'
+import { slotsView, wt } from '../test/fixtures'
+import { SlotsTab } from './SlotsTab'
+
+function show(view: SlotsView = slotsView()) {
+  fakeApi({})
+  const go = vi.fn()
+  const reload = vi.fn()
+  render(<SlotsTab view={view} error={null} reload={reload} go={go} />)
+  return { go, reload }
+}
+
+const cell = (slot: number, app: string) => screen.getByLabelText(`slot ${slot} の ${app}`)
+
+describe('SlotsTab', () => {
+  it('worktree のある slot を行にし、無い slot は 1 行にまとめ、自分の slot に印を付ける', () => {
+    show()
+
+    const rows = within(screen.getByRole('table', { name: 'スロットとアプリ' })).getAllByRole('row')
+    expect(rows.map((r) => r.getAttribute('aria-label'))).toEqual([null, 'slot 1', 'slot 2', null])
+    expect(rows[3]).toHaveTextContent('slot 3・4・5')
+    expect(within(rows[1]).getByText('この画面')).toBeInTheDocument()
+    expect(within(rows[2]).queryByText('この画面')).toBeNull()
+  })
+
+  it('マスにブランチ・パス・ポート・状態を出す', () => {
+    show()
+
+    const admin2 = cell(2, 'admin')
+    expect(admin2).toHaveTextContent('fix/order-search')
+    expect(admin2).toHaveTextContent('/demo/repos/kotlin-admin-app-wt/a2')
+    expect(admin2).toHaveTextContent('一部だけ起動')
+    expect(admin2).toHaveTextContent('api8202起動中')
+    expect(admin2).toHaveTextContent('web5202停止')
+    expect(cell(1, 'mypage')).toHaveTextContent('起動中')
+    expect(cell(2, 'mypage')).toHaveTextContent('停止')
+  })
+
+  it('起動していれば開く、そうでなければ止まっているものの起動コマンドをコピーする', async () => {
+    const user = userEvent.setup()
+    show()
+
+    const open = within(cell(1, 'dashboard')).getByRole('link', { name: /開く/ })
+    expect(open).toHaveAttribute('href', 'https://local1.kotlin-dashboard.yamashita109.com/')
+    expect(within(cell(2, 'admin')).queryByRole('link', { name: /開く/ })).toBeNull()
+
+    await user.click(within(cell(2, 'admin')).getByRole('button', { name: /起動コマンドをコピー/ }))
+    expect(await navigator.clipboard.readText()).toBe("cd '/demo/repos/kotlin-admin-app-wt/a2/apps/admin-web' && npm run dev")
+
+    await user.click(within(cell(2, 'mypage')).getByRole('button', { name: /起動コマンドをコピー/ }))
+    expect(await navigator.clipboard.readText()).toBe(
+      "cd '/demo/repos/kotlin-mypage-app-wt/m2' && ./gradlew :apps:mypage-api:bootRun\ncd '/demo/repos/kotlin-mypage-app-wt/m2/apps/mypage-web' && npm run dev",
+    )
+  })
+
+  it('DB を見ると、その worktree の最初の DB を選んだ DB の画面に移る', async () => {
+    const { go } = show()
+
+    await userEvent.click(within(cell(2, 'mypage')).getByRole('button', { name: 'DB を見る' }))
+
+    expect(go).toHaveBeenCalledWith({ screen: 'db', dbId: 'm2-core' })
+  })
+
+  it('URL をコピーする', async () => {
+    const user = userEvent.setup()
+    show()
+
+    await user.click(within(cell(1, 'admin')).getByRole('button', { name: 'URL をコピー' }))
+
+    expect(await navigator.clipboard.readText()).toBe('https://local1.kotlin-admin.yamashita109.com/')
+  })
+
+  it('worktree の無いマスは、.env.example を写して LOCAL_SLOT を書き換えるコマンドをコピーする', async () => {
+    const user = userEvent.setup()
+    show()
+
+    await user.click(within(cell(2, 'dashboard')).getByRole('button', { name: /作るコマンドをコピー/ }))
+
+    expect(await navigator.clipboard.readText()).toBe(
+      "name=slot2 && git -C '/demo/repos/kotlin-dashboard-app' worktree add \"/demo/repos/kotlin-dashboard-app-wt/$name\"" +
+        " && cp '/demo/repos/kotlin-dashboard-app/.env.example' \"/demo/repos/kotlin-dashboard-app-wt/$name/.env\"" +
+        " && sed -i '' 's/^LOCAL_SLOT=.*/LOCAL_SLOT=2/' \"/demo/repos/kotlin-dashboard-app-wt/$name/.env\"",
+    )
+    await user.click(screen.getByRole('button', { name: /slot 3 を作るコマンドをコピー/ }))
+    const all = await navigator.clipboard.readText()
+    expect(all.split('\n')).toHaveLength(3)
+    expect(all).toContain('LOCAL_SLOT=3')
+  })
+
+  it('同じ slot の重なりはそのマスに、不正な LOCAL_SLOT とリポジトリが無いことは表の下に出す', () => {
+    const base = slotsView()
+    const dup = wt('mypage', 'm1b', { branch: 'feature/dup', slot: 1 })
+    show({
+      ...base,
+      worktrees: [...base.worktrees, dup, wt('admin', 'bad', { branch: 'bad', slot: null, slotRaw: '6' })],
+      warnings: [
+        { code: 'DUPLICATE_SLOT', message: '', app: 'mypage', slot: 1, paths: [base.worktrees[0].path, dup.path] },
+        { code: 'REPO_NOT_FOUND', message: 'kotlin-x がありません', app: null, slot: null, paths: [] },
+      ],
+    })
+
+    const mypage1 = cell(1, 'mypage')
+    expect(within(mypage1).getByRole('alert')).toHaveTextContent('worktree が 2 つあります')
+    expect(mypage1).toHaveTextContent('/demo/repos/kotlin-mypage-app-wt/m1b')
+    const warnings = screen.getByRole('region', { name: '警告' })
+    expect(warnings).toHaveTextContent('REPO_NOT_FOUND kotlin-x がありません')
+    expect(warnings).toHaveTextContent('/demo/repos/kotlin-admin-app-wt/bad')
+    expect(warnings).toHaveTextContent('今の値: 6')
+  })
+
+  it('今すぐ確かめるで読み直す', async () => {
+    const { reload } = show()
+    await userEvent.click(screen.getByRole('button', { name: '今すぐ確かめる' }))
+    expect(reload).toHaveBeenCalled()
+  })
+
+  it('すぐログインする欄で代表のアカウントをコピーする', async () => {
+    const user = userEvent.setup()
+    show()
+
+    await user.click(await screen.findByRole('button', { name: 'admin のメールとパスワードをコピー' }))
+    expect(await navigator.clipboard.readText()).toBe('admin@example.com\ndemo-pass-001')
+    await user.click(screen.getByRole('button', { name: 'mypage のパスワードをコピー' }))
+    expect(await navigator.clipboard.readText()).toBe('demo-pass-101')
+  })
+})

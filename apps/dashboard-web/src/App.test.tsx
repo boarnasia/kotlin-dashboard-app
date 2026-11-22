@@ -1,31 +1,65 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
-import { App } from './App'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { App, POLL_MS } from './App'
 import { fakeApi } from './test/fakeApi'
+import { slotsView } from './test/fixtures'
+
+const nav = () => screen.getByRole('navigation', { name: '画面' })
+const current = () => within(nav()).getByRole('link', { current: 'page' })
+
+let visibility: DocumentVisibilityState = 'visible'
+Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility })
+const setVisibility = (v: DocumentVisibilityState) => {
+  visibility = v
+  document.dispatchEvent(new Event('visibilitychange'))
+}
+
+afterEach(() => {
+  vi.useRealTimers()
+  visibility = 'visible'
+})
 
 describe('App', () => {
-  it('ハッシュが無ければデモの手順を開き、選んだタブをハッシュに残す', async () => {
+  it('ハッシュが無ければスロットを開き、ヘッダーの 5 つで切り替えてハッシュに残す', async () => {
     fakeApi({ 'GET /api/cli/commands': { body: { items: [] } } })
     render(<App />)
 
-    expect(screen.getByRole('tab', { name: 'デモの手順' })).toHaveAttribute('aria-selected', 'true')
-    await userEvent.click(screen.getByRole('tab', { name: 'CLI' }))
+    expect(within(nav()).getAllByRole('link').map((a) => a.textContent)).toEqual(['スロット', 'DB', 'CLI', 'アカウント', 'デモの手順'])
+    expect(current()).toHaveTextContent('スロット')
+    expect(await screen.findByRole('heading', { level: 1, name: 'スロット' })).toBeInTheDocument()
 
+    await userEvent.click(within(nav()).getByRole('link', { name: 'CLI' }))
     expect(window.location.hash).toBe('#cli')
-    expect(screen.getByRole('tab', { name: 'CLI' })).toHaveAttribute('aria-selected', 'true')
+    expect(current()).toHaveTextContent('CLI')
   })
 
-  it('再読み込みしたときはハッシュのタブを開き、知らないハッシュはデモの手順', () => {
-    fakeApi({ 'GET /api/seed-accounts': { body: { dir: '/x', notes: [], staff: [], users: [] } } })
+  it('再読み込みしたときはハッシュの画面を開き、前の版のハッシュも使え、知らないハッシュはスロット', async () => {
+    fakeApi({ 'GET /api/cli/commands': { body: { items: [] } } })
+    window.location.hash = '#cli'
+    const first = render(<App />)
+    expect(current()).toHaveTextContent('CLI')
+    first.unmount()
+
     window.location.hash = '#accounts'
-    const { unmount } = render(<App />)
-    expect(screen.getByRole('tab', { name: 'seed のアカウント' })).toHaveAttribute('aria-selected', 'true')
-    unmount()
+    const second = render(<App />)
+    expect(current()).toHaveTextContent('アカウント')
+    expect(await screen.findByRole('heading', { level: 1, name: 'seed のアカウント' })).toBeInTheDocument()
+    second.unmount()
 
     window.location.hash = '#nothing'
     render(<App />)
-    expect(screen.getByRole('tab', { name: 'デモの手順' })).toHaveAttribute('aria-selected', 'true')
+    expect(current()).toHaveTextContent('スロット')
+  })
+
+  it('ヘッダーに自分の slot と Caddy の待ち受けを出す', async () => {
+    fakeApi({ 'GET /api/slots': { body: slotsView({ caddy: { port: 443, listening: false }, self: { app: 'dashboard', slot: 2, worktreePath: '/x' } }) } })
+    render(<App />)
+
+    expect(await screen.findByText('slot 2', { selector: 'span[title]' })).toBeInTheDocument()
+    const caddy = screen.getByLabelText('Caddy')
+    expect(caddy).toHaveTextContent('Caddy 443 は待ち受けていません')
+    expect(caddy).toHaveTextContent('秒前に確認')
   })
 
   it('ok でない設定を画面の上に出す', async () => {
@@ -43,17 +77,49 @@ describe('App', () => {
     })
     render(<App />)
 
-    const banner = await screen.findByRole('status')
-    expect(banner).toHaveTextContent('CORE_CLI_PATH: 見つからない — /wrong/core-cli')
-    expect(banner).toHaveTextContent('CORE_DB_PATH: 未設定')
-    expect(banner).not.toHaveTextContent('CORE_SEED_DIR')
+    const banner = await screen.findByText(/設定に問題があります/)
+    const box = banner.closest('[role=status]')!
+    expect(box).toHaveTextContent('CORE_CLI_PATH: 見つからない — /wrong/core-cli')
+    expect(box).toHaveTextContent('CORE_DB_PATH: 未設定')
+    expect(box).not.toHaveTextContent('CORE_SEED_DIR')
   })
 
   it('api に接続できなければそう出す', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))
     render(<App />)
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('API_UNREACHABLE')
-    expect(screen.getByRole('alert')).toHaveTextContent('./gradlew bootRun')
+    const alerts = await screen.findAllByRole('alert')
+    expect(alerts[0]).toHaveTextContent('API_UNREACHABLE')
+    expect(alerts[0]).toHaveTextContent('./gradlew bootRun')
+  })
+
+  it('スロットの画面は 5 秒ごとに読み直し、タブが隠れている間は止め、戻るとすぐ読む', async () => {
+    vi.useFakeTimers()
+    const calls = fakeApi({})
+    const slotCalls = () => calls.filter((c) => c.path === '/api/slots').length
+    render(<App />)
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(slotCalls()).toBe(1)
+
+    await act(() => vi.advanceTimersByTimeAsync(POLL_MS))
+    expect(slotCalls()).toBe(2)
+
+    act(() => setVisibility('hidden'))
+    await act(() => vi.advanceTimersByTimeAsync(20_000))
+    expect(slotCalls()).toBe(2)
+
+    act(() => setVisibility('visible'))
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(slotCalls()).toBe(3)
+  })
+
+  it('スロット以外の画面では読み直さない', async () => {
+    vi.useFakeTimers()
+    window.location.hash = '#accounts'
+    const calls = fakeApi({})
+    render(<App />)
+    await act(() => vi.advanceTimersByTimeAsync(20_000))
+
+    expect(calls.filter((c) => c.path === '/api/slots').length).toBe(1)
   })
 })

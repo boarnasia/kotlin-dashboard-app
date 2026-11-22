@@ -1,40 +1,99 @@
 import { useEffect, useState } from 'react'
-import { apiGet, type SeedAccountList } from '../api'
-import { ErrorBox, Table } from '../components'
+import { apiGet, type SeedAccountList, type SlotsView } from '../api'
+import { CopyValue, ErrorBox, ExternalIcon } from '../components'
+import { loginUrl, SLOTS, worktreesIn } from '../slots'
 
-function Status({ status, reason }: { status: string; reason: string | null }) {
-  if (status === 'active') return <>有効</>
-  return <span className="font-semibold text-red-700">停止中{reason && `（${reason}）`}</span>
-}
+const status = (s: string, reason: string | null) => (s === 'active' ? '有効' : `停止${reason ? `（${reason}）` : ''}`)
 
-export function AccountsTab() {
+export function AccountsTab({ view }: { view: SlotsView | null }) {
   const [list, setList] = useState<SeedAccountList | null>(null)
   const [error, setError] = useState<unknown>(null)
+  const [picked, setPicked] = useState<number | null>(null)
 
   useEffect(() => {
     apiGet<SeedAccountList>('/api/seed-accounts').then(setList, setError)
   }, [])
 
-  if (error) return <ErrorBox error={error} />
-  if (!list) return <p>読み込み中…</p>
+  const usable = (n: number) => worktreesIn(view, n, 'admin').length > 0 || worktreesIn(view, n, 'mypage').length > 0
+  const fallback = view && usable(view.self.slot) ? view.self.slot : (SLOTS.find(usable) ?? 1)
+  const slot = picked !== null && usable(picked) ? picked : fallback
+
   return (
-    <div className="space-y-4">
-      <ul aria-label="注記" className="list-disc space-y-1 rounded border border-gray-200 bg-white p-3 pl-8 text-sm text-gray-700">
-        {list.notes.map((n) => <li key={n}>{n}</li>)}
-        <li>定義の場所: <code>{list.dir}</code></li>
-      </ul>
-      <h2 className="font-bold">管理者（{list.staff.length} 人）</h2>
-      <Table
-        label="管理者"
-        head={['番号', 'メールアドレス', '名前', 'パスワード', '権限', '状態']}
-        rows={list.staff.map((s) => [s.displayNumber, s.email, s.name, <code>{s.password}</code>, <span className="inline-block max-w-sm whitespace-normal">{s.permissions.join('・') || 'なし'}</span>,<Status status={s.status} reason={s.suspendReason} />])}
-      />
-      <h2 className="font-bold">会員（{list.users.length} 人）</h2>
-      <Table
-        label="会員"
-        head={['番号', 'メールアドレス', '名前', 'パスワード', '状態']}
-        rows={list.users.map((u) => [u.displayNumber, u.email, u.name, <code>{u.password}</code>, <Status status={u.status} reason={u.suspendReason} />])}
-      />
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="m-0 text-[22px] font-bold">seed のアカウント</h1>
+          <p className="muted mt-1 mb-0">seed の定義ファイルから読みます。どの slot の core.db も <code>seed all</code> で同じ中身になります。値を押すとコピーします。</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-semibold">ログインを開く slot</span>
+          <div className="seg" role="group" aria-label="ログインを開く slot">
+            {SLOTS.map((n) => (
+              <button key={n} type="button" aria-pressed={slot === n} disabled={!usable(n)} onClick={() => setPicked(n)}>{n}</button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <ErrorBox error={error} />
+      {!list && !error && <p>読み込み中…</p>}
+      {list && (
+        <>
+          <ul aria-label="注記" className="muted m-0 list-disc pl-5 text-xs">
+            {list.notes.map((n) => <li key={n}>{n}</li>)}
+            <li>定義の場所: <code className="break-all">{list.dir}</code></li>
+          </ul>
+
+          <section aria-labelledby="staff" className="panel overflow-hidden">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-3.5 py-3">
+              <h2 id="staff" className="m-0 text-[15px]">管理者</h2>
+              <span className="muted text-xs">admin にログインする · {list.staff.length} 人</span>
+              <a className="btn sm ml-auto" href={loginUrl('admin', slot)} target="_blank" rel="noreferrer">admin を開く（slot {slot}）<ExternalIcon /></a>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="acc" aria-label="管理者">
+                <thead><tr><th scope="col">番号</th><th scope="col">名前</th><th scope="col">メールアドレス</th><th scope="col">パスワード</th><th scope="col">権限</th><th scope="col">状態</th></tr></thead>
+                <tbody>
+                  {list.staff.map((s) => (
+                    <tr key={s.displayNumber} className={s.status === 'active' ? '' : 'off'}>
+                      <td className="mono">{s.displayNumber}</td>
+                      <td>{s.name}</td>
+                      <td><CopyValue value={s.email} label={`${s.email} をコピー`} /></td>
+                      <td><CopyValue value={s.password} label={`${s.email} のパスワードをコピー`} /></td>
+                      <td>{(s.permissions.length ? s.permissions : ['なし']).map((p) => <span key={p} className="perm">{p}</span>)}</td>
+                      <td className="whitespace-nowrap">{status(s.status, s.suspendReason)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section aria-labelledby="members" className="panel overflow-hidden">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-3.5 py-3">
+              <h2 id="members" className="m-0 text-[15px]">会員</h2>
+              <span className="muted text-xs">mypage にログインする · {list.users.length} 人</span>
+              <a className="btn sm ml-auto" href={loginUrl('mypage', slot)} target="_blank" rel="noreferrer">mypage を開く（slot {slot}）<ExternalIcon /></a>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="acc" aria-label="会員">
+                <thead><tr><th scope="col">番号</th><th scope="col">名前</th><th scope="col">メールアドレス</th><th scope="col">パスワード</th><th scope="col">状態</th></tr></thead>
+                <tbody>
+                  {list.users.map((u) => (
+                    <tr key={u.displayNumber} className={u.status === 'active' ? '' : 'off'}>
+                      <td className="mono">{u.displayNumber}</td>
+                      <td>{u.name}</td>
+                      <td><CopyValue value={u.email} label={`${u.email} をコピー`} /></td>
+                      <td><CopyValue value={u.password} label={`${u.email} のパスワードをコピー`} /></td>
+                      <td className="whitespace-nowrap">{status(u.status, u.suspendReason)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </>
+      )}
     </div>
   )
 }

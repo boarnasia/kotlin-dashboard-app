@@ -1,14 +1,57 @@
 import { useEffect, useState } from 'react'
-import { apiGet, apiPost, type CliCommand, type CliRunResult, type SettingsResponse } from '../api'
-import { buttonClass, Cell, ErrorBox, Table } from '../components'
+import { apiGet, apiPost, type CliCommand, type CliRunResult, type SlotsView, type Worktree } from '../api'
+import { Cell, ErrorBox, Table, WarnIcon } from '../components'
+import { APPS, selfCoreDb } from '../slots'
 
 const GROUPS = [
+  { id: 'flow', label: 'よく使う流れ' },
   { id: 'db', label: 'DB' },
   { id: 'seed', label: 'seed' },
   { id: 'list', label: '一覧（--actor S-000006 で読む）' },
 ] as const
 
-type Entry = { id: number; commandId: string; result?: CliRunResult; error?: unknown }
+// 画面案の表示。CLI のコマンドの形を大きく出し、何をするかを下に添える
+const SHOW: Record<string, { t: string; d: string }> = {
+  'db-reset-seed': { t: '作り直して seed を入れる', d: 'db reset --yes → seed all を続けて実行します' },
+  'db-status': { t: 'db status', d: '適用済みの migration を見る' },
+  'db-migrate': { t: 'db migrate', d: '無ければ作り、足りない migration を当てる' },
+  'db-reset': { t: 'db reset --yes', d: '中身を消して作り直す' },
+  'seed-all': { t: 'seed all', d: '会員・管理者・商品・お知らせを入れる' },
+  'user-list': { t: 'user list', d: '会員' },
+  'item-list': { t: 'item list', d: '商品' },
+  'order-list': { t: 'order list', d: '注文' },
+  'notice-list': { t: 'notice list', d: 'お知らせ' },
+  'notice-visible': { t: 'notice visible', d: '公開中' },
+  'stock-history': { t: 'stock history', d: '在庫の履歴' },
+}
+const show = (c: CliCommand) => SHOW[c.id] ?? { t: c.label, d: '' }
+
+type Target = { id: string; wt: Worktree; path: string; self: boolean }
+type Entry = {
+  id: number
+  command: CliCommand
+  params: Record<string, string>
+  target: Target | null
+  at: Date
+  result?: CliRunResult
+  error?: unknown
+}
+
+function coreTargets(view: SlotsView | null): Target[] {
+  const list = (view?.worktrees ?? []).flatMap((wt) =>
+    wt.databases.filter((d) => d.kind === 'core').map((d) => ({ id: d.id, wt, path: d.path, self: wt.self })),
+  )
+  return list.sort((a, b) => Number(b.self) - Number(a.self) || (a.wt.slot ?? 9) - (b.wt.slot ?? 9) || APPS.indexOf(a.wt.app) - APPS.indexOf(b.wt.app))
+}
+
+const targetLabel = (t: Target) =>
+  `${t.wt.slotValid ? `slot ${t.wt.slot}` : 'slot 不正'} · ${t.wt.app}${t.self ? '（CLI の既定）' : ''}${t.wt.branch && !t.self ? ` · ${t.wt.branch}` : ''}`
+
+const shortTarget = (e: Entry) => {
+  const t = e.result?.target
+  if (t) return `slot ${t.slot ?? '?'} · ${t.app}`
+  return e.target ? `slot ${e.target.wt.slot ?? '?'} · ${e.target.wt.app}` : ''
+}
 
 function DataView({ data }: { data: unknown }) {
   const items = (data as { items?: unknown })?.items
@@ -16,154 +59,239 @@ function DataView({ data }: { data: unknown }) {
     const keys = [...new Set(items.flatMap((i) => Object.keys(i as object)))]
     const meta = Object.entries(data as object).filter(([k]) => k !== 'items')
     return (
-      <div className="space-y-1">
-        {meta.length > 0 && <p className="text-xs text-gray-600">{meta.map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join('　')}</p>}
+      <div>
+        {meta.length > 0 && <div className="muted px-3.5 py-2 text-xs">{meta.map(([k, v]) => `${k} ${JSON.stringify(v)}`).join(' · ')}</div>}
         <Table label="data.items" head={keys} rows={items.map((i) => keys.map((k) => <Cell value={(i as Record<string, unknown>)[k]} />))} />
       </div>
     )
   }
-  return <pre className="overflow-x-auto rounded bg-gray-100 p-2 text-xs">{JSON.stringify(data, null, 2)}</pre>
+  return <pre className="m-0 overflow-x-auto p-3.5 text-xs">{JSON.stringify(data, null, 2)}</pre>
 }
 
-function ResultView({ entry }: { entry: Entry }) {
+function ResultView({ entry, onAgain, busy }: { entry: Entry; onAgain: () => void; busy: boolean }) {
+  const [raw, setRaw] = useState(false)
   if (entry.error) return <ErrorBox error={entry.error} />
   const r = entry.result!
   const ok = r.exitCode === 0
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-3 text-sm">
-        <code className="rounded bg-gray-100 px-1">core-cli {r.args.join(' ')}</code>
-        <span className={ok ? 'text-green-700' : 'font-semibold text-red-700'}>終了コード {r.exitCode}</span>
-        <span className="text-gray-500">{r.durationMs} ms</span>
+    <div className="panel overflow-hidden" role="region" aria-label="直近の結果">
+      <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2 border-b border-line px-3.5 py-3">
+        <code className="rounded bg-hover px-1.5 py-0.5 text-[13px] break-all">core-cli {r.args.join(' ')}</code>
+        <span className={`text-xs font-semibold ${ok ? 'text-accent' : 'text-warn'}`}>終了コード {r.exitCode}</span>
+        <span className="mono muted text-[11px]">{r.durationMs.toLocaleString()} ms</span>
+        <span className="muted text-xs">{shortTarget(entry)}</span>
+        <div className="ml-auto flex gap-1.5">
+          <button type="button" className="btn" disabled={busy} onClick={onAgain}>もう一度</button>
+          <button type="button" className="btn" aria-pressed={raw} onClick={() => setRaw(!raw)}>生の JSON</button>
+        </div>
       </div>
-      {r.output.ok ? (
+      {r.steps.length > 1 && (
+        <ol aria-label="続けて実行したもの" className="m-0 list-none border-b border-line px-3.5 py-2 text-xs">
+          {r.steps.map((s, i) => (
+            <li key={i} className="flex gap-2">
+              <code>core-cli {s.args.join(' ')}</code>
+              <span className={s.exitCode === 0 ? 'text-accent' : 'text-warn'}>終了コード {s.exitCode}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {r.target && <div className="mono muted px-3.5 pt-2 text-[11px] break-all">{r.target.path}</div>}
+      {raw ? (
+        <pre className="m-0 overflow-x-auto p-3.5 text-xs">{JSON.stringify(r.output, null, 2)}{r.stderr ? `\n\n${r.stderr}` : ''}</pre>
+      ) : r.output.ok ? (
         <DataView data={r.output.data} />
       ) : (
-        <div role="alert" className="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-800">
-          <div className="font-semibold">{r.output.error?.code}</div>
+        <div role="alert" className="errbox m-3.5">
+          <div className="mono font-semibold">{r.output.error?.code}</div>
           <div>{r.output.error?.message}</div>
         </div>
       )}
-      <details>
-        <summary className="cursor-pointer text-xs text-gray-600">生の JSON</summary>
-        <pre className="overflow-x-auto rounded bg-gray-100 p-2 text-xs">{JSON.stringify(r.output, null, 2)}</pre>
-        {r.stderr && <pre className="overflow-x-auto rounded bg-gray-100 p-2 text-xs">{r.stderr}</pre>}
-      </details>
     </div>
   )
 }
 
-function ConfirmDialog({ dbPath, onCancel, onConfirm }: { dbPath: string; onCancel: () => void; onConfirm: () => void }) {
+function ConfirmDialog({ command, target, onCancel, onConfirm }: { command: CliCommand; target: Target | null; onCancel: () => void; onConfirm: () => void }) {
+  const seed = command.id === 'db-reset-seed'
   return (
-    <div role="dialog" aria-modal="true" aria-label="db reset の確認" className="fixed inset-0 flex items-center justify-center bg-black/40">
-      <div className="max-w-lg space-y-3 rounded bg-white p-5 shadow-lg">
-        <h2 className="font-bold">core.db を作り直しますか</h2>
-        <p className="text-sm">core.db の全てのデータが消え、マイグレーションを最初から適用し直します。元には戻せません。</p>
-        <p className="text-sm">対象: <code>{dbPath}</code></p>
+    <div role="dialog" aria-modal="true" aria-label={`${show(command).t} の確認`} className="fixed inset-0 z-10 flex items-center justify-center bg-black/40 p-4">
+      <div className="panel flex max-w-lg flex-col gap-3 p-5 shadow-lg">
+        <h2 className="m-0 text-base font-bold">core.db を作り直しますか</h2>
+        <p className="m-0 text-sm">
+          core.db の全てのデータが消え、マイグレーションを最初から適用し直します{seed ? '。続けて seed all で会員・管理者・商品・お知らせを入れます' : ''}。元には戻せません。
+        </p>
+        {target && <p className="m-0 text-sm">対象: {targetLabel(target)}</p>}
+        <code className="rounded bg-hover p-2 break-all">{target?.path ?? '（CORE_DB_PATH）'}</code>
         <div className="flex justify-end gap-2">
-          <button className={buttonClass} onClick={onCancel}>取り消す</button>
-          <button className="rounded bg-red-600 px-3 py-1 text-sm text-white hover:bg-red-700" onClick={onConfirm}>作り直す</button>
+          <button type="button" className="btn" onClick={onCancel}>取り消す</button>
+          <button type="button" className="btn danger" onClick={onConfirm}>{seed ? '作り直して seed を入れる' : '作り直す'}</button>
         </div>
       </div>
     </div>
   )
 }
 
-export function CliTab() {
+export function CliTab({ view }: { view: SlotsView | null }) {
   const [commands, setCommands] = useState<CliCommand[] | null>(null)
-  const [dbPath, setDbPath] = useState('（CORE_DB_PATH が未設定）')
-  const [params, setParams] = useState<Record<string, Record<string, string>>>({})
-  const [running, setRunning] = useState<string | null>(null)
-  const [confirming, setConfirming] = useState<CliCommand | null>(null)
-  const [history, setHistory] = useState<Entry[]>([])
   const [error, setError] = useState<unknown>(null)
+  const [targetId, setTargetId] = useState<string | null>(null)
+  const [params, setParams] = useState<Record<string, string>>({})
+  const [running, setRunning] = useState<string | null>(null)
+  const [confirming, setConfirming] = useState<{ command: CliCommand; params: Record<string, string>; target: Target | null } | null>(null)
+  const [history, setHistory] = useState<Entry[]>([])
+  const [shown, setShown] = useState<number | null>(null)
 
   useEffect(() => {
     apiGet<{ items: CliCommand[] }>('/api/cli/commands').then((r) => setCommands(r.items), setError)
-    apiGet<SettingsResponse>('/api/settings').then(
-      (s) => {
-        const db = s.items.find((i) => i.name === 'CORE_DB_PATH')?.value
-        if (db) setDbPath(db)
-      },
-      () => {},
-    )
   }, [])
 
-  const run = async (c: CliCommand, confirm = false) => {
-    const raw = params[c.id] ?? {}
-    const body: { params: Record<string, string>; confirm?: boolean } = {
-      params: Object.fromEntries(Object.entries(raw).filter(([, v]) => v !== '')),
-    }
+  const targets = coreTargets(view)
+  const target = targets.find((t) => t.id === targetId) ?? targets.find((t) => t.id === selfCoreDb(view)?.db.id) ?? null
+  const runningApi = target && target.wt.app !== 'dashboard' && target.wt.api?.listening ? target.wt.api : null
+
+  const paramsFor = (c: CliCommand) =>
+    Object.fromEntries(c.params.map((p) => [p.name, params[p.name] ?? '']).filter(([, v]) => v !== '')) as Record<string, string>
+
+  const run = async (command: CliCommand, p: Record<string, string>, t: Target | null, confirm = false) => {
+    const body: { params: Record<string, string>; confirm?: boolean; target?: string } = { params: p }
     if (confirm) body.confirm = true
-    setRunning(c.id)
-    const entry: Entry = { id: Date.now(), commandId: c.id }
+    // dashboard 自身の core.db は target を省き、api の設定の CORE_DB_PATH に任せる
+    if (t && !t.self) body.target = t.id
+    setRunning(command.id)
+    const entry: Entry = { id: Date.now() + Math.random(), command, params: p, target: t, at: new Date() }
     try {
-      entry.result = await apiPost<CliRunResult>(`/api/cli/commands/${c.id}/runs`, body)
+      entry.result = await apiPost<CliRunResult>(`/api/cli/commands/${command.id}/runs`, body)
     } catch (e) {
       entry.error = e
     } finally {
       setRunning(null)
     }
-    setHistory((h) => [entry, ...h].slice(0, 10))
+    setHistory((h) => [entry, ...h].slice(0, 30))
+    setShown(entry.id)
   }
 
-  const press = (c: CliCommand) => (c.requiresConfirm ? setConfirming(c) : run(c))
+  const press = (command: CliCommand, p = paramsFor(command), t = target) =>
+    command.requiresConfirm ? setConfirming({ command, params: p, target: t }) : run(command, p, t)
 
   if (error) return <ErrorBox error={error} />
   if (!commands) return <p>読み込み中…</p>
 
+  const current = history.find((e) => e.id === shown) ?? history[0]
+  const listCommands = commands.filter((c) => c.group === 'list')
+  const hasItem = listCommands.some((c) => c.params.some((p) => p.name === 'item'))
+
+  const cmdButton = (c: CliCommand) => {
+    const s = show(c)
+    return (
+      <button key={c.id} type="button" className={`cmd ${c.requiresConfirm ? 'warn' : ''}`} disabled={running !== null} onClick={() => press(c)} aria-label={s.t}>
+        <span className="flex items-center gap-1.5">
+          <span className="t">{s.t}</span>
+          {c.group !== 'list' && <span className={`tag ${c.writes ? 'w' : 'r'}`}>{c.writes ? '書き込む' : '読む'}{c.requiresConfirm ? ' · 確認あり' : ''}</span>}
+        </span>
+        {s.d && <span className="d">{s.d}</span>}
+      </button>
+    )
+  }
+
   return (
-    <div className="flex gap-4">
-      <div className="w-96 shrink-0 space-y-4">
-        {GROUPS.map((g) => (
-          <fieldset key={g.id} className="rounded border border-gray-200 bg-white p-3">
-            <legend className="px-1 text-sm font-semibold">{g.label}</legend>
-            <div className="space-y-2">
-              {commands.filter((c) => c.group === g.id).map((c) => (
-                <div key={c.id} className="flex flex-wrap items-center gap-2">
-                  <button
-                    className={`${buttonClass} ${c.requiresConfirm ? 'border-red-300 text-red-700' : ''}`}
-                    disabled={running !== null}
-                    onClick={() => press(c)}
-                  >
-                    {c.label}
+    <div className="flex flex-col gap-4">
+      <div className="panel flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3.5">
+        <label htmlFor="target" className="font-semibold">対象の core.db</label>
+        <select
+          id="target"
+          className="input h-[34px] w-full sm:w-auto sm:min-w-[280px]"
+          value={target?.id ?? ''}
+          onChange={(e) => setTargetId(e.target.value)}
+        >
+          {targets.map((t) => <option key={t.id} value={t.id}>{targetLabel(t)}</option>)}
+        </select>
+        <code className="muted min-w-0 flex-[1_1_320px] truncate" title={target?.path}>{target?.path ?? '（slot の一覧を読み込み中）'}</code>
+        {runningApi && target && (
+          <div role="status" className="warnbox basis-full">
+            <WarnIcon />
+            <span>{target.wt.app} の api が slot {target.wt.slot} で起動中です（<code>{runningApi.port}</code>）。書き込むコマンドを実行すると、開いている画面のデータが変わります。</span>
+          </div>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-start gap-4">
+        <section aria-labelledby="cmds" className="flex w-full flex-col gap-3.5 md:w-auto md:max-w-[380px] md:flex-[1_1_320px]">
+          <h2 id="cmds" className="m-0 text-sm">コマンド</h2>
+          {GROUPS.map((g) => {
+            const list = commands.filter((c) => c.group === g.id)
+            if (list.length === 0) return null
+            return (
+              <div key={g.id} role="group" aria-label={g.label} className="flex flex-col gap-1.5">
+                <div className="muted text-[11px] font-semibold">{g.label}</div>
+                {g.id === 'list' ? (
+                  <>
+                    <div className="grid grid-cols-2 gap-1.5">{list.map(cmdButton)}</div>
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      {(['limit', 'offset'] as const).map((name) => {
+                        const spec = list.flatMap((c) => c.params).find((p) => p.name === name)
+                        return (
+                          <label key={name} className="muted flex items-center gap-1">
+                            {name}
+                            <input className="input h-7 w-16 px-2 text-xs" value={params[name] ?? ''} placeholder={spec?.kind === 'int' ? String(spec.default) : ''} onChange={(e) => setParams((s) => ({ ...s, [name]: e.target.value }))} />
+                          </label>
+                        )
+                      })}
+                      {hasItem && (
+                        <label className="muted flex items-center gap-1">
+                          item（stock history）
+                          <input className="input h-7 w-24 px-2 text-xs" value={params.item ?? ''} placeholder="I-000001" onChange={(e) => setParams((s) => ({ ...s, item: e.target.value }))} />
+                        </label>
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  list.map(cmdButton)
+                )}
+              </div>
+            )
+          })}
+          {running && <p role="status" className="muted m-0 text-sm">{running} を実行中…</p>}
+        </section>
+
+        <section aria-labelledby="out" className="flex min-w-0 flex-[999_1_560px] flex-col gap-2.5">
+          <div className="flex items-baseline justify-between">
+            <h2 id="out" className="m-0 text-sm">結果</h2>
+            <span className="muted text-xs">この画面を開いている間だけ残します</span>
+          </div>
+          {!current && <p className="muted m-0 text-sm">左のボタンでコマンドを実行すると、結果がここに出ます。</p>}
+          {current && <ResultView key={current.id} entry={current} busy={running !== null} onAgain={() => press(current.command, current.params, current.target)} />}
+          {history.length > 0 && (
+            <div className="panel overflow-hidden" aria-label="履歴">
+              <div className="muted border-b border-line px-3.5 py-2 text-[11px] font-semibold">履歴</div>
+              {history.map((e) => {
+                const code = e.result ? e.result.exitCode : null
+                return (
+                  <button key={e.id} type="button" className="hist" aria-current={e.id === current?.id} onClick={() => setShown(e.id)}>
+                    <span className={`w-[52px] font-semibold ${code === 0 ? 'text-accent' : 'text-warn'}`}>{code ?? '—'}</span>
+                    <code className="flex-1">
+                      {show(e.command).t}
+                      {e.result && !e.result.output.ok && <span className="muted"> {e.result.output.error?.code}</span>}
+                      {e.error instanceof Error && <span className="muted"> {(e.error as { code?: string }).code ?? e.error.message}</span>}
+                    </code>
+                    <span className="muted">{shortTarget(e)}</span>
+                    <span className="mono muted">{e.result ? `${e.result.durationMs.toLocaleString()} ms` : ''}</span>
+                    <span className="muted">{e.at.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit', hour12: false })}</span>
                   </button>
-                  {c.params.map((p) => (
-                    <label key={p.name} className="flex items-center gap-1 text-xs text-gray-600">
-                      {p.name}
-                      <input
-                        aria-label={`${c.id} の ${p.name}`}
-                        className="w-20 rounded border border-gray-300 px-1 py-0.5"
-                        placeholder={p.kind === 'int' ? String(p.default) : p.example}
-                        value={params[c.id]?.[p.name] ?? ''}
-                        onChange={(e) => setParams((s) => ({ ...s, [c.id]: { ...s[c.id], [p.name]: e.target.value } }))}
-                      />
-                    </label>
-                  ))}
-                </div>
-              ))}
+                )
+              })}
             </div>
-          </fieldset>
-        ))}
-        {running && <p role="status" className="text-sm text-gray-600">{running} を実行中…</p>}
+          )}
+        </section>
       </div>
-      <div className="min-w-0 flex-1 space-y-4">
-        {history.length === 0 && <p className="text-sm text-gray-600">左のボタンでコマンドを実行すると、結果がここに出ます。</p>}
-        {history.map((e, i) => (
-          <section key={e.id} aria-label={i === 0 ? '直近の結果' : `${e.commandId} の結果`} className="rounded border border-gray-200 bg-white p-3">
-            <h3 className="mb-2 text-sm font-semibold">{e.commandId}</h3>
-            <ResultView entry={e} />
-          </section>
-        ))}
-      </div>
+
       {confirming && (
         <ConfirmDialog
-          dbPath={dbPath}
+          command={confirming.command}
+          target={confirming.target}
           onCancel={() => setConfirming(null)}
           onConfirm={() => {
             const c = confirming
             setConfirming(null)
-            run(c, true)
+            run(c.command, c.params, c.target, true)
           }}
         />
       )}

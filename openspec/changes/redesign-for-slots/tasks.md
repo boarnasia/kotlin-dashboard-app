@@ -24,36 +24,36 @@
 
 ## 4. 画面の土台（dashboard-screens）
 
-- [ ] 4.1 `@fontsource/ibm-plex-sans-jp` と `@fontsource/jetbrains-mono` を依存に足し、`main.tsx` で読み込む。`index.html` と CSS に外のホストの URL が無いことを、`vite build` の出力を grep して確かめる
-- [ ] 4.2 画面案の色を `index.css` の `@theme` に置き、ボタン・セグメント・マス・表・`kbd`・コピーのボタンの部品を `components.tsx` に作る。部品のテストで、押すと `navigator.clipboard.writeText` に値が渡ることを確かめる
-- [ ] 4.3 `api.ts` に `/api/slots`・新しい DB のパス・`target` と `steps` の型と呼び出しを足し、`fakeApi.ts` を合わせる。`npm run typecheck` が通ることを確かめる
-- [ ] 4.4 `App.tsx` をヘッダーの 5 つの切り替えと、ハッシュ（`#slots` 既定・`#db/{dbId}/{表}`・前の版の 4 つ）で開く形にする。ヘッダーに自分の slot・Caddy・確かめてからの時間を出す。`App.test.tsx` で、ハッシュ無しでスロット・`#accounts` でアカウント・`#cli` で再読み込みしても CLI・Caddy が止まっているときの表示を確かめる
+- [x] 4.1 `@fontsource/ibm-plex-sans-jp` と `@fontsource/jetbrains-mono` を依存に足し、`main.tsx` で読み込む。`index.html` と CSS に外のホストの URL が無いことを、`vite build` の出力を grep して確かめる
+- [x] 4.2 画面案の色を `index.css` の `@theme` に置き、ボタン・セグメント・マス・表・`kbd`・コピーのボタンの部品を `components.tsx` に作る。部品のテストで、押すと `navigator.clipboard.writeText` に値が渡ることを確かめる
+- [x] 4.3 `api.ts` に `/api/slots`・新しい DB のパス・`target` と `steps` の型と呼び出しを足し、`fakeApi.ts` を合わせる。`npm run typecheck` が通ることを確かめる
+- [x] 4.4 `App.tsx` をヘッダーの 5 つの切り替えと、ハッシュ（`#slots` 既定・`#db/{dbId}/{表}`・前の版の 4 つ）で開く形にする。ヘッダーに自分の slot・Caddy・確かめてからの時間を出す。`App.test.tsx` で、ハッシュ無しでスロット・`#accounts` でアカウント・`#cli` で再読み込みしても CLI・Caddy が止まっているときの表示を確かめる
 
 ## 5. スロットの画面
 
-- [ ] 5.1 slot を行、アプリを列にした表を作る。worktree の無い slot を 1 行にまとめ、自分の slot に印を付け、状態（起動中・一部だけ起動・停止）を出す。テストで、slot 1・2 だけに worktree があるときの「slot 3・4・5」の行と、api だけ起動のマスを確かめる
-- [ ] 5.2 開く・DB を見る（`#db/{最初の DB の ID}` に移る）・URL のコピー・起動コマンドのコピー（停止しているものだけ）・作るコマンドのコピーを出す（design の 8 の表の中身）。テストで、各ボタンの出る条件と、コピーされる文字列を確かめる
-- [ ] 5.3 `DUPLICATE_SLOT` をマスに、`REPO_NOT_FOUND`・`GIT_FAILED` と不正な `LOCAL_SLOT` の worktree を表の下に出す。テストで確かめる
-- [ ] 5.4 5 秒ごとの読み直しを、スロットの画面が見えていてタブが見えている間だけ行い、戻ったら 1 回読む。今すぐ確かめるのボタンを付ける。偽の時計と `visibilitychange` のテストで、隠れている間に呼ばれず、戻ると 1 回呼ばれることを確かめる
-- [ ] 5.5 下にすぐログインする欄（M-000001 と S-000001 を `/api/seed-accounts` から）を置く。テストで、admin のコピーで `admin@example.com` と `demo-pass-001` が入ることを確かめる
+- [x] 5.1 slot を行、アプリを列にした表を作る。worktree の無い slot を 1 行にまとめ、自分の slot に印を付け、状態（起動中・一部だけ起動・停止）を出す。テストで、slot 1・2 だけに worktree があるときの「slot 3・4・5」の行と、api だけ起動のマスを確かめる
+- [x] 5.2 開く・DB を見る（`#db/{最初の DB の ID}` に移る）・URL のコピー・起動コマンドのコピー（停止しているものだけ）・作るコマンドのコピーを出す（design の 8 の表の中身）。テストで、各ボタンの出る条件と、コピーされる文字列を確かめる
+- [x] 5.3 `DUPLICATE_SLOT` をマスに、`REPO_NOT_FOUND`・`GIT_FAILED` と不正な `LOCAL_SLOT` の worktree を表の下に出す。テストで確かめる
+- [x] 5.4 5 秒ごとの読み直しを、スロットの画面が見えていてタブが見えている間だけ行い、戻ったら 1 回読む。今すぐ確かめるのボタンを付ける。偽の時計と `visibilitychange` のテストで、隠れている間に呼ばれず、戻ると 1 回呼ばれることを確かめる
+- [x] 5.5 下にすぐログインする欄（M-000001 と S-000001 を `/api/seed-accounts` から）を置く。テストで、admin のコピーで `admin@example.com` と `demo-pass-001` が入ることを確かめる
 
 ## 6. DB の画面
 
-- [ ] 6.1 slot の切り替え（worktree の無い slot は押せない）・アプリ別の DB の一覧・表の一覧と名前の絞り込みを作り、選択を `#db/{dbId}/{表}` に残す。ハッシュの DB が無いときは知らせて dashboard の core.db を開く。`DbTab.test.tsx` を書き直し、admin.db を選ぶ・`order` で絞る・再読み込みで同じ所に戻る・無くなった ID を確かめる
-- [ ] 6.2 行の表（見出しに列の名前と型と隠す印、隠した列は `••••••`、null は `null`）・前後のページ・列の名前を押すと API に `sort`・`order` を求める並べ替えを作る。テストで、name を 2 回押すと `order=desc` で求めることを確かめる
-- [ ] 6.3 この頁の行の絞り込み、`/` で絞り込みの欄へ、`↑↓` で行を移る（入力中は除く）を作る。テストで確かめる
-- [ ] 6.4 行の詳しい表示（値ごとのコピー・JSON でコピー、隠した列は「（隠す）」で JSON では null）と、場所・読み取り専用・行と列の数・更新時刻・パスと出どころ（.env か既定か）・パスのコピー・読み直すを作る。テストで、staff の行の JSON の `password_hash` が null になることと、既定のパスに既定と出ることを確かめる
+- [x] 6.1 slot の切り替え（worktree の無い slot は押せない）・アプリ別の DB の一覧・表の一覧と名前の絞り込みを作り、選択を `#db/{dbId}/{表}` に残す。ハッシュの DB が無いときは知らせて dashboard の core.db を開く。`DbTab.test.tsx` を書き直し、admin.db を選ぶ・`order` で絞る・再読み込みで同じ所に戻る・無くなった ID を確かめる
+- [x] 6.2 行の表（見出しに列の名前と型と隠す印、隠した列は `••••••`、null は `null`）・前後のページ・列の名前を押すと API に `sort`・`order` を求める並べ替えを作る。テストで、name を 2 回押すと `order=desc` で求めることを確かめる
+- [x] 6.3 この頁の行の絞り込み、`/` で絞り込みの欄へ、`↑↓` で行を移る（入力中は除く）を作る。テストで確かめる
+- [x] 6.4 行の詳しい表示（値ごとのコピー・JSON でコピー、隠した列は「（隠す）」で JSON では null）と、場所・読み取り専用・行と列の数・更新時刻・パスと出どころ（.env か既定か）・パスのコピー・読み直すを作る。テストで、staff の行の JSON の `password_hash` が null になることと、既定のパスに既定と出ることを確かめる
 
 ## 7. CLI の画面
 
-- [ ] 7.1 対象の core.db の選択（「slot · アプリ · ブランチ」、既定は dashboard 自身）とパスの表示を作り、実行の要求に `target` を入れる。`CliTab.test.tsx` で、mypage を選ぶと `target` に その ID が入ることを確かめる
-- [ ] 7.2 mypage・admin の対象で api が待ち受けているときの警告を出す（ボタンは押せるまま）。テストで、警告の文言にポートが出ることと seed all が押せることを確かめる
-- [ ] 7.3 コマンドを「よく使う流れ・DB・seed・一覧」に分け、読む・書き込む・確認ありの印を付ける。db-reset と db-reset-seed の確認に、対象の slot・アプリ・パスを出し、db-reset-seed は 1 回の確認で 1 回の要求にする。テストで、取り消すと API が呼ばれないことと、承認で `confirm: true` の要求が 1 回だけ出ることを確かめる
-- [ ] 7.4 結果の見出しに、引数・終了コード・時間・対象の slot とアプリ・もう一度・生の JSON を出し、`steps` が 2 つなら両方の終了コードを出す。履歴（新しい順、終了コード・コマンド・対象・時間・時刻、押すと結果を出す）を作る。テストで、2 つの対象の実行の順と表示を確かめる
+- [x] 7.1 対象の core.db の選択（「slot · アプリ · ブランチ」、既定は dashboard 自身）とパスの表示を作り、実行の要求に `target` を入れる。`CliTab.test.tsx` で、mypage を選ぶと `target` に その ID が入ることを確かめる
+- [x] 7.2 mypage・admin の対象で api が待ち受けているときの警告を出す（ボタンは押せるまま）。テストで、警告の文言にポートが出ることと seed all が押せることを確かめる
+- [x] 7.3 コマンドを「よく使う流れ・DB・seed・一覧」に分け、読む・書き込む・確認ありの印を付ける。db-reset と db-reset-seed の確認に、対象の slot・アプリ・パスを出し、db-reset-seed は 1 回の確認で 1 回の要求にする。テストで、取り消すと API が呼ばれないことと、承認で `confirm: true` の要求が 1 回だけ出ることを確かめる
+- [x] 7.4 結果の見出しに、引数・終了コード・時間・対象の slot とアプリ・もう一度・生の JSON を出し、`steps` が 2 つなら両方の終了コードを出す。履歴（新しい順、終了コード・コマンド・対象・時間・時刻、押すと結果を出す）を作る。テストで、2 つの対象の実行の順と表示を確かめる
 
 ## 8. アカウントの画面
 
-- [ ] 8.1 画面案の表に作り直し、メールアドレスとパスワードを押すとコピーする。ログインを開く slot を選べるようにし（admin と mypage のどちらにも worktree の無い slot は押せない）、開くリンクを `https://local{N}.kotlin-{アプリ}.yamashita109.com/login` にする。`AccountsTab.test.tsx` で、slot 2 のリンクとパスワードのコピーと、停止中の表示を確かめる
+- [x] 8.1 画面案の表に作り直し、メールアドレスとパスワードを押すとコピーする。ログインを開く slot を選べるようにし（admin と mypage のどちらにも worktree の無い slot は押せない）、開くリンクを `https://local{N}.kotlin-{アプリ}.yamashita109.com/login` にする。`AccountsTab.test.tsx` で、slot 2 のリンクとパスワードのコピーと、停止中の表示を確かめる
 
 ## 9. 文書と全体の確かめ
 
