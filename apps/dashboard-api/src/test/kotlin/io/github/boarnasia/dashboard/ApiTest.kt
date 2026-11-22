@@ -124,7 +124,7 @@ class ApiTest {
         val (_, body) = call(get("/api/cli/commands").local())
         val items = body["items"].values()
         items.map { it["id"].asString() } shouldContainExactly listOf(
-            "db-migrate", "db-status", "db-reset", "seed-all", "user-list", "item-list", "order-list", "notice-list", "notice-visible", "stock-history",
+            "db-reset-seed", "db-migrate", "db-status", "db-reset", "seed-all", "user-list", "item-list", "order-list", "notice-list", "notice-visible", "stock-history",
         )
         items.first { it["id"].asString() == "stock-history" }["params"].values().map { it["name"].asString() } shouldContainExactly listOf("item", "limit", "offset")
     }
@@ -304,5 +304,54 @@ class ApiTest {
         dash["databases"][0]["exists"].asBoolean() shouldBe false
         body["warnings"].size() shouldBe 0
         Files.exists(dataDir.resolve("core.db")) shouldBe false
+    }
+
+    @Test
+    fun `target を省くと設定の core db、入れるとその worktree の core db を CLI に渡す`() {
+        Files.deleteIfExists(cliDir.resolve("calls.txt"))
+        run("db-status").second.let { body ->
+            FakeCli.env(cliDir) shouldContainExactly listOf(dataDir.resolve("core.db").toString(), "3", dataDir.toRealPath().toString())
+            body["target"]["app"].asString() shouldBe "dashboard"
+            body["target"]["slot"].asInt() shouldBe 1
+            body["target"]["id"].asString() shouldBe dbId("dashboard", "core")
+            body["steps"].size() shouldBe 1
+        }
+
+        val adminCore = dbId("admin", "core")
+        run("db-status", """{"target":"$adminCore"}""").let { (res, _) -> res.status shouldBe 409 }
+        FakeCli.calls(cliDir).size shouldBe 1
+        Files.exists(adminRepo.resolve("var")) shouldBe false
+
+        Files.createDirectories(adminRepo.resolve("var"))
+        run("seed-all", """{"target":"$adminCore"}""").let { (res, body) ->
+            res.status shouldBe 200
+            FakeCli.env(cliDir) shouldContainExactly listOf(adminRepo.resolve("var/core.db").toString(), "3", adminRepo.resolve("var").toString())
+            body["target"]["app"].asString() shouldBe "admin"
+            body["target"]["slot"].asInt() shouldBe 2
+            body["target"]["branch"].asString() shouldBe "main"
+            body["target"]["path"].asString() shouldBe adminRepo.resolve("var/core.db").toString()
+        }
+    }
+
+    @Test
+    fun `target は core の DB の ID だけ`() {
+        Files.deleteIfExists(cliDir.resolve("calls.txt"))
+        run("db-status", """{"target":"${dbId("mypage", "mypage")}"}""").let { (res, body) -> res.status shouldBe 400; body["error"]["code"].asString() shouldBe "BAD_TARGET" }
+        run("db-status", """{"target":"/tmp/other.db"}""").let { (res, body) -> res.status shouldBe 400; body["error"]["code"].asString() shouldBe "UNKNOWN_TARGET" }
+        FakeCli.calls(cliDir) shouldBe emptyList()
+    }
+
+    @Test
+    fun `作り直して seed を入れるは確認があれば続けて実行する`() {
+        Files.deleteIfExists(cliDir.resolve("calls.txt"))
+        run("db-reset-seed").let { (res, body) -> res.status shouldBe 400; body["error"]["code"].asString() shouldBe "CONFIRM_REQUIRED" }
+        FakeCli.calls(cliDir) shouldBe emptyList()
+
+        val (res, body) = run("db-reset-seed", """{"confirm":true}""")
+
+        res.status shouldBe 200
+        FakeCli.calls(cliDir) shouldContainExactly listOf("db reset --yes --json", "seed all --json")
+        body["steps"].values().map { s -> s["args"].values().joinToString(" ") { it.asString() } } shouldContainExactly listOf("db reset --yes --json", "seed all --json")
+        body["args"].values().map { it.asString() } shouldContainExactly listOf("seed", "all", "--json")
     }
 }

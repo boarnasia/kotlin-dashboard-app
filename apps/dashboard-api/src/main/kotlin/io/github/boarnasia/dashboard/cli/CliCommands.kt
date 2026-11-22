@@ -23,8 +23,12 @@ data class CliCommand(
     val params: List<ParamSpec>,
     val requiresConfirm: Boolean,
     val writes: Boolean,
+    // 1 回の排他の中で、build の後に続けて実行する引数の並び（作り直して seed を入れる、のため）
+    private val then: List<List<String>> = emptyList(),
     private val build: (Map<String, String>) -> List<String>,
 ) {
+    fun steps(raw: Map<String, Any?>): List<List<String>> = listOf(args(raw)) + then
+
     fun args(raw: Map<String, Any?>): List<String> {
         val unknown = raw.keys - params.map { it.name }.toSet()
         if (unknown.isNotEmpty()) throw badParams("知らない引数です: ${unknown.sorted().joinToString()}")
@@ -71,11 +75,16 @@ object CliCommands {
             listOf(noun, "list", "--actor", READ_ACTOR, "--limit", it.getValue("limit"), "--offset", it.getValue("offset"), "--json")
         }
 
+    private val seedAll = listOf("seed", "all", "--json")
+
     val all: List<CliCommand> = listOf(
+        CliCommand(
+            "db-reset-seed", "作り直して seed を入れる", "flow", emptyList(), requiresConfirm = true, writes = true, then = listOf(seedAll),
+        ) { listOf("db", "reset", "--yes", "--json") },
         CliCommand("db-migrate", "db migrate", "db", emptyList(), requiresConfirm = false, writes = true) { listOf("db", "migrate", "--json") },
         CliCommand("db-status", "db status", "db", emptyList(), requiresConfirm = false, writes = false) { listOf("db", "status", "--json") },
         CliCommand("db-reset", "db reset --yes", "db", emptyList(), requiresConfirm = true, writes = true) { listOf("db", "reset", "--yes", "--json") },
-        CliCommand("seed-all", "seed all", "seed", emptyList(), requiresConfirm = false, writes = true) { listOf("seed", "all", "--json") },
+        CliCommand("seed-all", "seed all", "seed", emptyList(), requiresConfirm = false, writes = true) { seedAll },
         list("user-list", "会員の一覧（user list）", "user"),
         list("item-list", "商品の一覧（item list）", "item"),
         list("order-list", "注文の一覧（order list）", "order"),

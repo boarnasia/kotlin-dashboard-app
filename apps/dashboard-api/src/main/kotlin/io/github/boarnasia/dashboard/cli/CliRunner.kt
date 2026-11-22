@@ -12,8 +12,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
-data class CliRunResult(
-    val commandId: String,
+data class CliStepResult(
     val args: List<String>,
     val exitCode: Int,
     val durationMs: Long,
@@ -21,23 +20,48 @@ data class CliRunResult(
     val stderr: String,
 )
 
+data class CliTarget(val id: String?, val app: String, val slot: Int?, val branch: String?, val path: String)
+
+/** 今の画面の読み方を壊さないよう、上の欄は最後に実行したものにし、全ての実行は steps に入れる。 */
+data class CliRunResult(
+    val commandId: String,
+    val args: List<String>,
+    val exitCode: Int,
+    val durationMs: Long,
+    val output: JsonNode,
+    val stderr: String,
+    val steps: List<CliStepResult>,
+    val target: CliTarget? = null,
+)
+
 class CliRunner(private val jsonMapper: JsonMapper) {
     private val running = AtomicReference<String?>(null)
 
-    fun run(commandId: String, cli: Path, dbPath: Path, args: List<String>, timeout: Duration): CliRunResult {
+    fun run(commandId: String, cli: Path, dbPath: Path, args: List<String>, timeout: Duration): CliRunResult =
+        runSteps(commandId, cli, dbPath, listOf(args), timeout)
+
+    fun runSteps(commandId: String, cli: Path, dbPath: Path, steps: List<List<String>>, timeout: Duration): CliRunResult {
         // 待たせると、押した覚えの無い reset が後から走ることがあるので、すぐに断る
         if (!running.compareAndSet(null, commandId)) {
             val current = running.get()
             throw ApiException(HttpStatus.CONFLICT, "CLI_BUSY", "別のコマンド（$current）を実行中です。終わってから実行してください", mapOf("runningCommandId" to current))
         }
         try {
-            return execute(commandId, cli, dbPath, args, timeout)
+            val done = mutableListOf<CliStepResult>()
+            for (args in steps) {
+                val step = execute(cli, dbPath, args, timeout)
+                done += step
+                // 作り直しが失敗したまま seed を入れると、半端な DB に入るので止める
+                if (step.exitCode != 0) break
+            }
+            val last = done.last()
+            return CliRunResult(commandId, last.args, last.exitCode, done.sumOf { it.durationMs }, last.output, last.stderr, done)
         } finally {
             running.set(null)
         }
     }
 
-    private fun execute(commandId: String, cli: Path, dbPath: Path, args: List<String>, timeout: Duration): CliRunResult {
+    private fun execute(cli: Path, dbPath: Path, args: List<String>, timeout: Duration): CliStepResult {
         val builder = ProcessBuilder(listOf(cli.toString()) + args)
             .directory(dbPath.parent.toFile())
         builder.environment()["CORE_DB_PATH"] = dbPath.toString()
@@ -60,7 +84,7 @@ class CliRunner(private val jsonMapper: JsonMapper) {
                 HttpStatus.BAD_GATEWAY, "CLI_BAD_OUTPUT", "CLI の標準出力が JSON のオブジェクトではありません",
                 mapOf("exitCode" to process.exitValue(), "stdout" to out.take(HEAD), "stderr" to err.take(HEAD)),
             )
-            return CliRunResult(commandId, args, process.exitValue(), durationMs, json, err)
+            return CliStepResult(args, process.exitValue(), durationMs, json, err)
         }
     }
 

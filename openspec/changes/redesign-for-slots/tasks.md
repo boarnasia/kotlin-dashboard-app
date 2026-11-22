@@ -18,9 +18,9 @@
 
 ## 3. CLI の対象と「作り直して seed を入れる」（dashboard-cli-runner）
 
-- [ ] 3.1 `RunRequest` に `target` を足し、core の DB の ID から対象を引く。省けば設定の `CORE_DB_PATH`。`UNKNOWN_TARGET`・`BAD_TARGET`・`TARGET_DIR_NOT_FOUND` を返す。`FakeCli` のテストで、渡された `CORE_DB_PATH`・`CORE_APP_ID=3`・作業ディレクトリが対象のものになること、断ったときに CLI が実行されずディレクトリも作られないことを確かめる
-- [ ] 3.2 コマンドに続けて実行する引数の並びを持たせ、`db-reset-seed`（確認あり・書き込む）を足す。`CliRunner` は 1 回の排他の中で順に実行し、0 でない終了コードか JSON でない出力で止める。テストで、2 つの引数の並びが順に渡ること・reset の失敗で seed が実行されないこと・確認が無いと 1 度も実行されないこと・間に来た実行が `CLI_BUSY` で `runningCommandId` が `db-reset-seed` になることを確かめる
-- [ ] 3.3 結果に `target` と `steps` を足す（ほかの欄は最後の実行、`durationMs` は合計）。`GET /api/cli/commands` が 11 個を返すことと、今の CLI のテストが通ることを `./gradlew test` で確かめる
+- [x] 3.1 `RunRequest` に `target` を足し、core の DB の ID から対象を引く。省けば設定の `CORE_DB_PATH`。`UNKNOWN_TARGET`・`BAD_TARGET`・`TARGET_DIR_NOT_FOUND` を返す。`FakeCli` のテストで、渡された `CORE_DB_PATH`・`CORE_APP_ID=3`・作業ディレクトリが対象のものになること、断ったときに CLI が実行されずディレクトリも作られないことを確かめる
+- [x] 3.2 コマンドに続けて実行する引数の並びを持たせ、`db-reset-seed`（確認あり・書き込む）を足す。`CliRunner` は 1 回の排他の中で順に実行し、0 でない終了コードか JSON でない出力で止める。テストで、2 つの引数の並びが順に渡ること・reset の失敗で seed が実行されないこと・確認が無いと 1 度も実行されないこと・間に来た実行が `CLI_BUSY` で `runningCommandId` が `db-reset-seed` になることを確かめる
+- [x] 3.3 結果に `target` と `steps` を足す（ほかの欄は最後の実行、`durationMs` は合計）。`GET /api/cli/commands` が 11 個を返すことと、今の CLI のテストが通ることを `./gradlew test` で確かめる
 
 ## 4. 画面の土台（dashboard-screens）
 

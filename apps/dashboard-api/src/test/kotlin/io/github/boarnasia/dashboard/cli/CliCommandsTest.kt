@@ -8,11 +8,11 @@ import org.junit.jupiter.api.Test
 
 class CliCommandsTest {
     @Test
-    fun `実行できるのは決めた 10 個で staff-list は無い`() {
+    fun `実行できるのは決めた 11 個で staff-list は無い`() {
         CliCommands.all.map { it.id } shouldContainExactly listOf(
-            "db-migrate", "db-status", "db-reset", "seed-all", "user-list", "item-list", "order-list", "notice-list", "notice-visible", "stock-history",
+            "db-reset-seed", "db-migrate", "db-status", "db-reset", "seed-all", "user-list", "item-list", "order-list", "notice-list", "notice-visible", "stock-history",
         )
-        CliCommands.all.filter { it.requiresConfirm }.map { it.id } shouldContainExactly listOf("db-reset")
+        CliCommands.all.filter { it.requiresConfirm }.map { it.id } shouldContainExactly listOf("db-reset-seed", "db-reset")
         shouldThrow<ApiException> { CliCommands.find("staff-list") }.code shouldBe "UNKNOWN_COMMAND"
         shouldThrow<ApiException> { CliCommands.find("user-suspend") }.code shouldBe "UNKNOWN_COMMAND"
     }
@@ -23,6 +23,16 @@ class CliCommandsTest {
         CliCommands.find("db-status").args(emptyMap()) shouldContainExactly listOf("db", "status", "--json")
         CliCommands.find("db-reset").args(emptyMap()) shouldContainExactly listOf("db", "reset", "--yes", "--json")
         CliCommands.find("seed-all").args(emptyMap()) shouldContainExactly listOf("seed", "all", "--json")
+        CliCommands.find("seed-all").steps(emptyMap()) shouldContainExactly listOf(listOf("seed", "all", "--json"))
+    }
+
+    @Test
+    fun `作り直して seed を入れるは db reset と seed all を続ける`() {
+        val c = CliCommands.find("db-reset-seed")
+        c.steps(emptyMap()) shouldContainExactly listOf(listOf("db", "reset", "--yes", "--json"), listOf("seed", "all", "--json"))
+        c.writes shouldBe true
+        c.group shouldBe "flow"
+        shouldThrow<ApiException> { c.steps(mapOf("limit" to 1)) }.code shouldBe "BAD_PARAMS"
     }
 
     @Test

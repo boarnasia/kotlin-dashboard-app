@@ -108,4 +108,46 @@ class CliRunnerTest {
         // 終わったら次を実行できる
         runner.run("db-status", slow, dbPath(), emptyList(), timeout).exitCode shouldBe 0
     }
+
+    @Test
+    fun `続けて実行し、結果は最後のものと全ての steps`() {
+        val cli = FakeCli.write(dir, FakeCli.ok("x"))
+
+        val result = runner.runSteps("db-reset-seed", cli, dbPath(), listOf(listOf("db", "reset", "--yes", "--json"), listOf("seed", "all", "--json")), timeout)
+
+        FakeCli.calls(dir) shouldContainExactly listOf("db reset --yes --json", "seed all --json")
+        result.steps.size shouldBe 2
+        result.args shouldContainExactly listOf("seed", "all", "--json")
+        result.durationMs shouldBe result.steps.sumOf { it.durationMs }
+    }
+
+    @Test
+    fun `作り直しが失敗したら seed を入れない`() {
+        val cli = FakeCli.write(
+            dir, FakeCli.ok("seed all"),
+            extra = "if [ \"${'$'}1\" = db ]; then printf '%s' '${FakeCli.fail("db reset", "DB_NOT_FOUND")}'; exit 3; fi",
+        )
+
+        val result = runner.runSteps("db-reset-seed", cli, dbPath(), listOf(listOf("db", "reset"), listOf("seed", "all")), timeout)
+
+        FakeCli.calls(dir) shouldContainExactly listOf("db reset")
+        result.exitCode shouldBe 3
+        result.output["error"]["code"].asString() shouldBe "DB_NOT_FOUND"
+        result.steps.size shouldBe 1
+    }
+
+    @Test
+    fun `続けての実行の間も CLI_BUSY で、runningCommandId は db-reset-seed`() {
+        val seeding = dir.resolve("seeding")
+        val cli = FakeCli.write(dir, FakeCli.ok("x"), extra = "if [ \"${'$'}1\" = seed ]; then touch '$seeding'; sleep 1; fi")
+        val first = CompletableFuture.supplyAsync {
+            runner.runSteps("db-reset-seed", cli, dbPath(), listOf(listOf("db", "reset"), listOf("seed", "all")), timeout)
+        }
+        while (!Files.exists(seeding)) Thread.sleep(20)
+
+        val e = shouldThrow<ApiException> { runner.run("db-status", cli, dbPath(), emptyList(), timeout) }
+
+        e.extra["runningCommandId"] shouldBe "db-reset-seed"
+        first.get(10, TimeUnit.SECONDS).steps.size shouldBe 2
+    }
 }
