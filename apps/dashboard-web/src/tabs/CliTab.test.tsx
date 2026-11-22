@@ -207,4 +207,31 @@ describe('CliTab', () => {
     await userEvent.click(items[1])
     expect(screen.getByRole('region', { name: '直近の結果' })).toHaveTextContent('core-cli seed all --json')
   })
+  it('items 以外の data も、文字や数字は 1 行の要約に、オブジェクトの配列は表にし、生の JSON はボタンの中', async () => {
+    const data = {
+      path: '/demo/core.db', currentVersion: '7', pendingCount: 0,
+      migrations: [{ version: '1', description: 'init', applied: true }, { version: '7', description: 'notice', applied: true }],
+    }
+    show({ 'POST /api/cli/commands/db-status/runs': result('db-status', ['db', 'status', '--json'], ok('db status', data)) })
+
+    await userEvent.click(await screen.findByRole('button', { name: 'db status' }))
+
+    const res = await screen.findByRole('region', { name: '直近の結果' })
+    expect(within(res).getByLabelText('要約')).toHaveTextContent('path /demo/core.db · currentVersion 7 · pendingCount 0')
+    const table = within(res).getByRole('table', { name: 'data.migrations' })
+    expect(within(table).getAllByRole('row')).toHaveLength(3)
+    expect(res).not.toHaveTextContent('"migrations"')
+    await userEvent.click(within(res).getByRole('button', { name: '生の JSON' }))
+    expect(res).toHaveTextContent('"migrations"')
+  })
+
+  it('等幅はコマンドの名前だけで、見出しは太字', async () => {
+    show()
+
+    const flow = await screen.findByRole('button', { name: '作り直して seed を入れる' })
+    expect(flow.querySelector('.t')).toHaveClass('prose')
+    expect(screen.getByRole('button', { name: 'db status' }).querySelector('.t')).not.toHaveClass('prose')
+    expect(screen.getByRole('heading', { name: 'コマンド' })).toHaveClass('font-bold')
+    expect(screen.getByRole('heading', { name: '結果' })).toHaveClass('font-bold')
+  })
 })

@@ -65,6 +65,14 @@ export function selfCoreDb(view: SlotsView | null): { wt: Worktree; db: SlotDb }
   return wt && db ? { wt, db } : null
 }
 
+/** 画面案のとおり、リポジトリの親からの相対で短く出す（例 kotlin-mypage-app-wt/points）。絶対パスは title とコピーに残す。 */
+export function shortPath(view: SlotsView | null, path: string): string {
+  const repo = view?.apps[0]?.repoPath
+  if (!repo) return path
+  const parent = repo.slice(0, repo.lastIndexOf('/') + 1)
+  return parent && path.startsWith(parent) ? path.slice(parent.length) : path
+}
+
 export const slotLabel = (wt: Worktree) => (wt.slotValid ? `slot ${wt.slot}` : `slot 不正（${wt.slotRaw ?? ''}）`)
 
 export function ago(iso: string | null | undefined, now: number): string {

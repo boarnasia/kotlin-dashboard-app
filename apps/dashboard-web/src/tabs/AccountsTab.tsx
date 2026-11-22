@@ -3,6 +3,9 @@ import { apiGet, type SeedAccountList, type SlotsView } from '../api'
 import { CopyValue, ErrorBox, ExternalIcon } from '../components'
 import { loginUrl, SLOTS, worktreesIn } from '../slots'
 
+// staff:admin は全ての権限を含むので、画面案のとおり 1 つにまとめて出す
+const permissionsOf = (perms: string[]) => (perms.includes('staff:admin') ? ['staff:admin（すべて）'] : perms.length ? perms : ['なし'])
+
 const status = (s: string, reason: string | null) => (s === 'active' ? '有効' : `停止${reason ? `（${reason}）` : ''}`)
 
 export function AccountsTab({ view }: { view: SlotsView | null }) {
@@ -56,11 +59,11 @@ export function AccountsTab({ view }: { view: SlotsView | null }) {
                 <tbody>
                   {list.staff.map((s) => (
                     <tr key={s.displayNumber} className={s.status === 'active' ? '' : 'off'}>
-                      <td className="mono">{s.displayNumber}</td>
+                      <td className="mono whitespace-nowrap">{s.displayNumber}</td>
                       <td>{s.name}</td>
-                      <td><CopyValue value={s.email} label={`${s.email} をコピー`} /></td>
-                      <td><CopyValue value={s.password} label={`${s.email} のパスワードをコピー`} /></td>
-                      <td>{(s.permissions.length ? s.permissions : ['なし']).map((p) => <span key={p} className="perm">{p}</span>)}</td>
+                      <td className="whitespace-nowrap"><CopyValue value={s.email} label={`${s.email} をコピー`} /></td>
+                      <td className="whitespace-nowrap"><CopyValue value={s.password} label={`${s.email} のパスワードをコピー`} /></td>
+                      <td className="min-w-[180px]">{permissionsOf(s.permissions).map((p) => <span key={p} className="perm">{p}</span>)}</td>
                       <td className="whitespace-nowrap">{status(s.status, s.suspendReason)}</td>
                     </tr>
                   ))}
@@ -81,10 +84,10 @@ export function AccountsTab({ view }: { view: SlotsView | null }) {
                 <tbody>
                   {list.users.map((u) => (
                     <tr key={u.displayNumber} className={u.status === 'active' ? '' : 'off'}>
-                      <td className="mono">{u.displayNumber}</td>
+                      <td className="mono whitespace-nowrap">{u.displayNumber}</td>
                       <td>{u.name}</td>
-                      <td><CopyValue value={u.email} label={`${u.email} をコピー`} /></td>
-                      <td><CopyValue value={u.password} label={`${u.email} のパスワードをコピー`} /></td>
+                      <td className="whitespace-nowrap"><CopyValue value={u.email} label={`${u.email} をコピー`} /></td>
+                      <td className="whitespace-nowrap"><CopyValue value={u.password} label={`${u.email} のパスワードをコピー`} /></td>
                       <td className="whitespace-nowrap">{status(u.status, u.suspendReason)}</td>
                     </tr>
                   ))}

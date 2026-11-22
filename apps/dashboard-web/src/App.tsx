@@ -120,7 +120,7 @@ export function App() {
   return (
     <div className="min-h-screen">
       <header className="border-b border-line bg-surface">
-        <div className="mx-auto flex max-w-[1360px] flex-wrap items-center gap-x-6 gap-y-2 px-4 sm:px-6">
+        <div className="mx-auto flex min-w-0 max-w-[1360px] flex-wrap items-center gap-x-6 px-4 sm:px-6">
           <div className="flex h-14 items-center gap-2.5">
             <Logo />
             <span className="text-[15px] font-bold">kotlin dashboard</span>
@@ -130,7 +130,8 @@ export function App() {
               </span>
             )}
           </div>
-          <nav className="nav flex flex-auto flex-wrap" aria-label="画面">
+          {/* 電話の幅で 2 行に折り返すと縦に場所を取るので、1 行のまま横にスクロールさせる */}
+          <nav className="nav -mx-4 flex min-w-0 flex-auto flex-nowrap overflow-x-auto px-4 max-sm:basis-full sm:mx-0 sm:px-0" aria-label="画面">
             {SCREENS.map((s) => (
               <a
                 key={s.id}
@@ -146,7 +147,7 @@ export function App() {
             ))}
           </nav>
           {view && (
-            <div className="flex items-center gap-3.5 pb-2 text-xs text-muted sm:pb-0" aria-label="Caddy">
+            <div className="flex items-center gap-3.5 pb-2 text-xs whitespace-nowrap text-muted sm:pb-0" aria-label="Caddy">
               <span className="inline-flex items-center gap-1.5">
                 <Dot on={view.caddy.listening} />
                 {view.caddy.listening ? 'Caddy 443 待受中' : 'Caddy 443 は待ち受けていません'}
@@ -156,7 +157,7 @@ export function App() {
           )}
         </div>
       </header>
-      <main className="mx-auto flex max-w-[1360px] flex-col gap-4 px-4 pt-5 pb-12 sm:px-6">
+      <main className="mx-auto flex min-w-0 max-w-[1360px] flex-col gap-4 px-4 pt-5 pb-12 sm:px-6">
         <SettingsBanner />
         {error != null && !view && <ErrorBox error={error} />}
         {route.screen === 'slots' && <SlotsTab view={view} error={error} reload={load} go={go} />}

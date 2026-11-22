@@ -53,19 +53,49 @@ const shortTarget = (e: Entry) => {
   return e.target ? `slot ${e.target.wt.slot ?? '?'} · ${e.target.wt.app}` : ''
 }
 
+const isScalar = (v: unknown) => v === null || ['string', 'number', 'boolean'].includes(typeof v)
+const isObjectList = (v: unknown): v is Record<string, unknown>[] =>
+  Array.isArray(v) && v.length > 0 && v.every((i) => i !== null && typeof i === 'object' && !Array.isArray(i))
+
+function ObjectTable({ label, items }: { label: string; items: Record<string, unknown>[] }) {
+  const keys = [...new Set(items.flatMap((i) => Object.keys(i)))]
+  return <Table label={label} head={keys} rows={items.map((i) => keys.map((k) => <Cell value={i[k]} />))} />
+}
+
+/**
+ * data の形は コマンドごとに違うので、値が文字や数字の項目は 1 行の要約に、オブジェクトの配列は表にする
+ * （db status の migrations など）。ほかの形は整形した JSON で出し、生の JSON はボタンの中に残す。
+ */
 function DataView({ data }: { data: unknown }) {
-  const items = (data as { items?: unknown })?.items
-  if (Array.isArray(items) && items.length > 0 && items.every((i) => i && typeof i === 'object')) {
-    const keys = [...new Set(items.flatMap((i) => Object.keys(i as object)))]
-    const meta = Object.entries(data as object).filter(([k]) => k !== 'items')
-    return (
-      <div>
-        {meta.length > 0 && <div className="muted px-3.5 py-2 text-xs">{meta.map(([k, v]) => `${k} ${JSON.stringify(v)}`).join(' · ')}</div>}
-        <Table label="data.items" head={keys} rows={items.map((i) => keys.map((k) => <Cell value={(i as Record<string, unknown>)[k]} />))} />
-      </div>
-    )
+  if (isObjectList(data)) return <ObjectTable label="data" items={data} />
+  if (data === null || typeof data !== 'object' || Array.isArray(data)) {
+    return <pre className="m-0 overflow-x-auto p-3.5 text-xs">{JSON.stringify(data, null, 2)}</pre>
   }
-  return <pre className="m-0 overflow-x-auto p-3.5 text-xs">{JSON.stringify(data, null, 2)}</pre>
+  const entries = Object.entries(data as Record<string, unknown>)
+  const scalars = entries.filter(([, v]) => isScalar(v))
+  const lists = entries.filter(([, v]) => isObjectList(v)) as [string, Record<string, unknown>[]][]
+  const rest = entries.filter(([, v]) => !isScalar(v) && !isObjectList(v))
+  return (
+    <div>
+      {scalars.length > 0 && (
+        <div aria-label="要約" className="muted px-3.5 py-2 text-xs break-all">
+          {scalars.map(([k, v], i) => (
+            <span key={k}>{i > 0 && ' · '}{k} <span className="mono text-ink">{v === null ? 'null' : String(v)}</span></span>
+          ))}
+        </div>
+      )}
+      {lists.map(([k, v]) => (
+        <div key={k}>
+          {k !== 'items' && <div className="mono muted border-t border-line-soft px-3.5 pt-2 pb-1 text-[11px] font-semibold">{k}</div>}
+          <ObjectTable label={`data.${k}`} items={v} />
+        </div>
+      ))}
+      {rest.length > 0 && (
+        <pre className="m-0 overflow-x-auto border-t border-line-soft p-3.5 text-xs">{JSON.stringify(Object.fromEntries(rest), null, 2)}</pre>
+      )}
+      {entries.length === 0 && <div className="muted px-3.5 py-2 text-xs">data は空です</div>}
+    </div>
+  )
 }
 
 function ResultView({ entry, onAgain, busy }: { entry: Entry; onAgain: () => void; busy: boolean }) {
@@ -184,7 +214,8 @@ export function CliTab({ view }: { view: SlotsView | null }) {
     return (
       <button key={c.id} type="button" className={`cmd ${c.requiresConfirm ? 'warn' : ''}`} disabled={running !== null} onClick={() => press(c)} aria-label={s.t}>
         <span className="flex items-center gap-1.5">
-          <span className="t">{s.t}</span>
+          {/* 等幅はコマンドの名前だけ。「作り直して seed を入れる」のような文は本文の文字にする */}
+          <span className={c.group === 'flow' ? 't prose' : 't'}>{s.t}</span>
           {c.group !== 'list' && <span className={`tag ${c.writes ? 'w' : 'r'}`}>{c.writes ? '書き込む' : '読む'}{c.requiresConfirm ? ' · 確認あり' : ''}</span>}
         </span>
         {s.d && <span className="d">{s.d}</span>}
@@ -215,7 +246,7 @@ export function CliTab({ view }: { view: SlotsView | null }) {
 
       <div className="flex flex-wrap items-start gap-4">
         <section aria-labelledby="cmds" className="flex w-full flex-col gap-3.5 md:w-auto md:max-w-[380px] md:flex-[1_1_320px]">
-          <h2 id="cmds" className="m-0 text-sm">コマンド</h2>
+          <h2 id="cmds" className="m-0 text-sm font-bold">コマンド</h2>
           {GROUPS.map((g) => {
             const list = commands.filter((c) => c.group === g.id)
             if (list.length === 0) return null
@@ -254,7 +285,7 @@ export function CliTab({ view }: { view: SlotsView | null }) {
 
         <section aria-labelledby="out" className="flex min-w-0 flex-[999_1_560px] flex-col gap-2.5">
           <div className="flex items-baseline justify-between">
-            <h2 id="out" className="m-0 text-sm">結果</h2>
+            <h2 id="out" className="m-0 text-sm font-bold">結果</h2>
             <span className="muted text-xs">この画面を開いている間だけ残します</span>
           </div>
           {!current && <p className="muted m-0 text-sm">左のボタンでコマンドを実行すると、結果がここに出ます。</p>}

@@ -1,7 +1,9 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { App } from '../App'
+import { slotsView } from '../test/fixtures'
+import { DbTab } from './DbTab'
 import { fakeApi } from '../test/fakeApi'
 
 const staffCols = [
@@ -179,5 +181,56 @@ describe('DbTab', () => {
     render(<App />)
 
     expect(await screen.findByRole('alert')).toHaveTextContent('404 DB_FILE_NOT_FOUND')
+  })
+  it('読み込みの間は表の一覧と行に読み込み中を出す', async () => {
+    let finish!: () => void
+    window.location.hash = '#db/d1-core/staff'
+    fakeApi({ ...routes, 'GET /api/db/sources/d1-core/tables': () => new Promise((r) => { finish = () => r(routes['GET /api/db/sources/d1-core/tables']) }) })
+    render(<App />)
+
+    const list = await screen.findByLabelText('表の一覧')
+    expect(await within(list).findByRole('status')).toHaveTextContent('読み込み中')
+    expect(within(screen.getByRole('region', { name: '行' })).getByText('読み込み中…')).toHaveAttribute('role', 'status')
+    await act(async () => finish())
+    expect(await screen.findByRole('table', { name: 'staff の行' })).toBeInTheDocument()
+    expect(within(list).queryByRole('status')).toBeNull()
+  })
+
+  it('slot の一覧を読み直しても DB の ID が同じなら、表の一覧と行を読み直さず今の中身を残す', async () => {
+    const calls = fakeApi(routes)
+    const go = vi.fn()
+    const route = { screen: 'db' as const, dbId: 'd1-core', table: 'staff' }
+    const { rerender } = render(<DbTab view={slotsView()} route={route} go={go} />)
+    const table = await screen.findByRole('table', { name: 'staff の行' })
+    const before = calls.length
+
+    rerender(<DbTab view={slotsView()} route={route} go={go} />)
+    rerender(<DbTab view={slotsView({ checkedAt: new Date(Date.now() + 5000).toISOString() })} route={route} go={go} />)
+
+    expect(calls.length).toBe(before)
+    expect(screen.getByRole('table', { name: 'staff の行' })).toBe(table)
+  })
+
+  it('詳しい表示は数字と短い値を折り返さず、長い値だけ折り返す', async () => {
+    window.location.hash = '#db/d1-core/member'
+    fakeApi({
+      ...routes,
+      'GET /api/db/sources/d1-core/tables/member/rows': {
+        body: {
+          table: 'member', total: 1, limit: 100, offset: 0, sort: { column: null, order: 'asc' },
+          columns: [{ name: 'id', type: 'INTEGER', masked: false }, { name: 'public_id', type: 'TEXT', masked: false }, { name: 'created_at', type: 'TEXT', masked: false }],
+          rows: [['116295946576732160', '30c2cd11-e7c1-42e6-aa9f-3d3a30a956fb', '2026-11-17T21:58:34.301Z']],
+        },
+      },
+    })
+    render(<App />)
+
+    await userEvent.click(await screen.findByText('116295946576732160'))
+    const detail = screen.getByRole('complementary', { name: '選んだ行' })
+    expect(detail).toHaveClass('max-w-[440px]')
+    const value = (text: string) => within(detail).getByText(text)
+    expect(value('116295946576732160')).not.toHaveClass('long')
+    expect(value('2026-11-17T21:58:34.301Z')).not.toHaveClass('long')
+    expect(value('30c2cd11-e7c1-42e6-aa9f-3d3a30a956fb')).toHaveClass('long')
   })
 })

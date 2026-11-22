@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { apiGet, type AppKey, type SeedAccountList, type SlotsView, type Worktree } from '../api'
 import { BranchIcon, CopyButton, CopyIcon, CopyValue, ErrorBox, ExternalIcon, LinkIcon, RefreshIcon, WarnIcon } from '../components'
 import type { Route } from '../hash'
-import { APPS, apiPortPattern, cellState, createCommand, SLOTS, startCommand, STATE_LABEL, webPortPattern, worktreesIn } from '../slots'
+import { APPS, apiPortPattern, cellState, createCommand, shortPath, SLOTS, startCommand, STATE_LABEL, webPortPattern, worktreesIn } from '../slots'
 
 type Props = { view: SlotsView | null; error: unknown; reload: () => void; go: (r: Route) => void }
 
@@ -19,20 +19,21 @@ function PortBox({ name, port, listening }: { name: string; port: number; listen
   )
 }
 
-function WorktreeCell({ wt, duplicates, go }: { wt: Worktree; duplicates: Worktree[]; go: Props['go'] }) {
+function WorktreeCell({ view, wt, duplicates, go }: { view: SlotsView; wt: Worktree; duplicates: Worktree[]; go: Props['go'] }) {
   const state = cellState(wt)
   const firstDb = wt.databases[0]
   return (
-    <div className="cell flex-1" aria-label={`slot ${wt.slot} の ${wt.app}`}>
-      <div className="flex min-w-0 items-center justify-between gap-2">
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5 font-semibold">
-            <span className="text-muted"><BranchIcon /></span>
-            <span className="mono text-[13px]">{wt.branch ?? `detached ${wt.head?.slice(0, 7) ?? ''}`}</span>
+    <div className="cell min-w-0 flex-1" aria-label={`slot ${wt.slot} の ${wt.app}`}>
+      <div className="flex min-w-0 items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <div className="muted text-[11px] font-semibold">{wt.app}</div>
+          <div className="flex min-w-0 items-center gap-1.5 font-semibold">
+            <span className="shrink-0 text-muted"><BranchIcon /></span>
+            <span className="mono min-w-0 truncate text-[13px]" title={wt.branch ?? undefined}>{wt.branch ?? `detached ${wt.head?.slice(0, 7) ?? ''}`}</span>
           </div>
-          <div className="mono muted truncate text-[11px]" title={wt.path}>{wt.path}</div>
+          <div data-testid="worktree-path" className="mono muted min-w-0 truncate text-[11px]" title={wt.path}>{shortPath(view, wt.path)}</div>
         </div>
-        <span className={`text-xs font-semibold whitespace-nowrap ${STATE_COLOR[state]}`}>{STATE_LABEL[state]}</span>
+        <span className={`shrink-0 text-xs font-semibold whitespace-nowrap ${STATE_COLOR[state]}`}>{STATE_LABEL[state]}</span>
       </div>
       <div className="grid grid-cols-2 gap-1.5">
         {wt.api && <PortBox name="api" {...wt.api} />}
@@ -43,7 +44,7 @@ function WorktreeCell({ wt, duplicates, go }: { wt: Worktree; duplicates: Worktr
           <WarnIcon size={14} />
           <div>
             同じ slot に {wt.app} の worktree が {duplicates.length} つあります。待ち受けがどちらのものかはわかりません。
-            <ul className="mono mt-1 break-all">{duplicates.map((d) => <li key={d.path}>{d.path}</li>)}</ul>
+            <ul className="mono mt-1 break-all">{duplicates.map((d) => <li key={d.path} title={d.path}>{shortPath(view, d.path)}</li>)}</ul>
           </div>
         </div>
       )}
@@ -116,7 +117,7 @@ export function SlotsTab({ view, error, reload, go }: Props) {
       {!view && !error && <p>読み込み中…</p>}
 
       {view && (
-        <div role="table" aria-label="スロットとアプリ" className="flex flex-col gap-3">
+        <div role="table" aria-label="スロットとアプリ" className="flex min-w-0 flex-col gap-3">
           <div role="row" className="hidden flex-wrap gap-3 px-0.5 md:flex">
             <div role="columnheader" className="flex-[0_0_96px]" />
             {APPS.map((app) => (
@@ -129,7 +130,7 @@ export function SlotsTab({ view, error, reload, go }: Props) {
 
           {used.map((n) => (
             <div key={n} role="row" aria-label={`slot ${n}`} className="flex flex-wrap items-stretch gap-3">
-              <div role="rowheader" className="flex flex-[0_0_96px] flex-col justify-center gap-0.5 pl-0.5">
+              <div role="rowheader" className="flex flex-[0_0_96px] flex-col justify-center gap-0.5 pl-0.5 max-md:flex-[1_0_100%] max-md:flex-row max-md:items-baseline max-md:gap-2">
                 <span className="text-[28px] leading-none font-bold tabular-nums">{n}</span>
                 <span className="muted text-xs">slot</span>
                 {view.self.slot === n && <span className="mt-1.5 self-start rounded bg-accent-soft px-1.5 text-[11px] font-semibold text-accent">この画面</span>}
@@ -139,9 +140,9 @@ export function SlotsTab({ view, error, reload, go }: Props) {
                 return (
                   <div key={app} role="cell" className="flex min-w-0 flex-[1_1_300px]">
                     {list.length > 0 ? (
-                      <WorktreeCell wt={list[0]} duplicates={list} go={go} />
+                      <WorktreeCell view={view} wt={list[0]} duplicates={list} go={go} />
                     ) : (
-                      <div className="cell empty flex-1 items-start justify-center gap-2" aria-label={`slot ${n} の ${app}`}>
+                      <div className="cell empty min-w-0 flex-1 items-start justify-center gap-2" aria-label={`slot ${n} の ${app}`}>
                         <span className="muted text-[13px]">{app} の worktree なし</span>
                         <CopyButton value={createCommand(view, app, n)} title={createCommand(view, app, n)}><CopyIcon />作るコマンドをコピー</CopyButton>
                       </div>
@@ -170,7 +171,7 @@ export function SlotsTab({ view, error, reload, go }: Props) {
           {invalid.map((w) => (
             <div key={w.path} role="alert" className="warnbox">
               <WarnIcon />
-              <span>{w.app} の <code className="break-all">{w.path}</code> の <code>LOCAL_SLOT</code> が不正です（今の値: <code>{w.slotRaw}</code>）。1〜5 にしてください。</span>
+              <span className="min-w-0">{w.app} の <code className="break-all" title={w.path}>{shortPath(view, w.path)}</code> の <code>LOCAL_SLOT</code> が不正です（今の値: <code>{w.slotRaw}</code>）。1〜5 にしてください。</span>
             </div>
           ))}
         </section>

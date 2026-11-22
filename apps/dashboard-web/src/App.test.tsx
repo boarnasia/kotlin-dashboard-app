@@ -1,5 +1,6 @@
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { App, POLL_MS } from './App'
 import { fakeApi } from './test/fakeApi'
@@ -121,5 +122,21 @@ describe('App', () => {
     await act(() => vi.advanceTimersByTimeAsync(20_000))
 
     expect(calls.filter((c) => c.path === '/api/slots').length).toBe(1)
+  })
+  it('ヘッダーの切り替えは折り返さず 1 行のまま横にスクロールする', () => {
+    fakeApi({})
+    render(<App />)
+
+    expect(nav()).toHaveClass('flex-nowrap', 'overflow-x-auto', 'min-w-0')
+    // vitest は apps/dashboard-web を作業ディレクトリにして動く
+    const css = readFileSync('src/index.css', 'utf8')
+    expect(css).toMatch(/\.nav a \{ flex: none; white-space: nowrap;/)
+    expect(css).toMatch(/\.cell \{ min-width: 0;/)
+  })
+
+  it('ロゴの SVG を favicon にする', () => {
+    const html = readFileSync('index.html', 'utf8')
+    expect(html).toContain('<link rel="icon" type="image/svg+xml" href="/favicon.svg" />')
+    expect(readFileSync('public/favicon.svg', 'utf8')).toContain('#1F4FD1')
   })
 })

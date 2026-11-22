@@ -15,7 +15,13 @@ describe('AccountsTab', () => {
     expect(notes).toHaveTextContent('CLI を作り直していないと実際の seed とずれる')
     const staff = screen.getByRole('table', { name: '管理者' })
     expect(staff).toHaveTextContent('demo-pass-001')
-    expect(within(staff).getByText('staff:admin')).toBeInTheDocument()
+    // staff:admin は全てを含むので 1 つにまとめる
+    const adminRow = within(staff).getByText('S-000001').closest('tr')!
+    expect(within(adminRow).getAllByText(/:/, { selector: '.perm' }).map((p) => p.textContent)).toEqual(['staff:admin（すべて）'])
+    // 番号・メールアドレス・パスワードは折り返さず、権限の列の中で折り返す
+    const cells = within(adminRow).getAllByRole('cell')
+    for (const i of [0, 2, 3]) expect(cells[i]).toHaveClass('whitespace-nowrap')
+    expect(cells[4]).not.toHaveClass('whitespace-nowrap')
     expect(within(staff).getByText('停止（異動）').closest('tr')).toHaveClass('off')
     expect(within(screen.getByRole('table', { name: '会員' })).getByText('停止（テスト用に停止）')).toBeInTheDocument()
   })

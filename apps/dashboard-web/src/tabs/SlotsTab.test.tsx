@@ -32,7 +32,7 @@ describe('SlotsTab', () => {
 
     const admin2 = cell(2, 'admin')
     expect(admin2).toHaveTextContent('fix/order-search')
-    expect(admin2).toHaveTextContent('/demo/repos/kotlin-admin-app-wt/a2')
+    expect(admin2).toHaveTextContent('kotlin-admin-app-wt/a2')
     expect(admin2).toHaveTextContent('一部だけ起動')
     expect(admin2).toHaveTextContent('api8202起動中')
     expect(admin2).toHaveTextContent('web5202停止')
@@ -105,10 +105,10 @@ describe('SlotsTab', () => {
 
     const mypage1 = cell(1, 'mypage')
     expect(within(mypage1).getByRole('alert')).toHaveTextContent('worktree が 2 つあります')
-    expect(mypage1).toHaveTextContent('/demo/repos/kotlin-mypage-app-wt/m1b')
+    expect(mypage1).toHaveTextContent('kotlin-mypage-app-wt/m1b')
     const warnings = screen.getByRole('region', { name: '警告' })
     expect(warnings).toHaveTextContent('REPO_NOT_FOUND kotlin-x がありません')
-    expect(warnings).toHaveTextContent('/demo/repos/kotlin-admin-app-wt/bad')
+    expect(warnings).toHaveTextContent('kotlin-admin-app-wt/bad')
     expect(warnings).toHaveTextContent('今の値: 6')
   })
 
@@ -126,5 +126,22 @@ describe('SlotsTab', () => {
     expect(await navigator.clipboard.readText()).toBe('admin@example.com\ndemo-pass-001')
     await user.click(screen.getByRole('button', { name: 'mypage のパスワードをコピー' }))
     expect(await navigator.clipboard.readText()).toBe('demo-pass-101')
+  })
+  it('幅 375 でもはみ出さないよう、マスと中の要素は縮み、パスは短くして省略記号で切る', () => {
+    show()
+
+    for (const app of ['mypage', 'admin', 'dashboard']) {
+      const c = cell(1, app)
+      expect(c).toHaveClass('min-w-0')
+      expect(c.parentElement).toHaveClass('min-w-0')
+      // 列の見出しが消える電話の幅でもわかるよう、マスの中にアプリの名前と状態を出す
+      expect(c).toHaveTextContent(app)
+      expect(c).toHaveTextContent('起動中')
+    }
+    const path = within(cell(2, 'mypage')).getByTestId('worktree-path')
+    expect(path).toHaveTextContent(/^kotlin-mypage-app-wt\/m2$/)
+    expect(path).toHaveAttribute('title', '/demo/repos/kotlin-mypage-app-wt/m2')
+    expect(path).toHaveClass('truncate', 'min-w-0')
+    expect(within(cell(1, 'mypage')).getByTestId('worktree-path')).toHaveTextContent(/^kotlin-mypage-app$/)
   })
 })

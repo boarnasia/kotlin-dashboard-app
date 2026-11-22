@@ -32,12 +32,15 @@
   a { color: var(--color-accent); text-decoration: none; }
   a:hover { color: var(--color-accent-strong); text-decoration: underline; }
   code, .mono { font-family: var(--font-mono); font-size: 12px; }
+  /* Tailwind の preflight が見出しの太さを外すので、画面案（ブラウザの既定の太字）に戻す */
+  h1, h2, h3 { font-weight: 700; }
 }
 
 @layer components {
   .muted { color: var(--color-muted); }
 
-  .nav a { color: var(--color-ink-2); padding: 0 14px; height: 56px; display: inline-flex; align-items: center; border-bottom: 2px solid transparent; font-size: 14px; }
+  .nav { scrollbar-width: none; }
+  .nav a { flex: none; white-space: nowrap; color: var(--color-ink-2); padding: 0 14px; height: 56px; display: inline-flex; align-items: center; border-bottom: 2px solid transparent; font-size: 14px; }
   .nav a:hover { text-decoration: none; color: var(--color-ink); background: var(--color-hover); }
   .nav a[aria-current='page'] { color: var(--color-ink); font-weight: 600; border-bottom-color: var(--color-ink); }
 
@@ -54,7 +57,7 @@
   .dot.on { background: var(--color-accent); }
   .dot.off { border: 1.5px solid var(--color-faint); box-sizing: border-box; }
 
-  .cell { background: var(--color-surface); border: 1px solid var(--color-line); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; min-height: 164px; box-sizing: border-box; }
+  .cell { min-width: 0; background: var(--color-surface); border: 1px solid var(--color-line); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; min-height: 164px; box-sizing: border-box; }
   .cell.empty { background: transparent; border-style: dashed; border-color: var(--color-line-dash); }
   .panel { background: var(--color-surface); border: 1px solid var(--color-line); border-radius: 10px; }
 
@@ -85,15 +88,19 @@
   table.grid td { padding: 6px 10px; border-bottom: 1px solid var(--color-line-soft); border-right: 1px solid var(--color-hover); white-space: nowrap; max-width: 280px; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-mono); font-size: 12px; }
   table.grid.pick tbody tr { cursor: pointer; }
   table.grid.pick tbody tr:hover td { background: var(--color-row-hover); }
-  table.grid tbody tr[aria-selected='true'] td { background: var(--color-accent-soft); }
   table.grid td.rn { color: var(--color-faint); text-align: right; background: #FAFAF8; }
+  /* 押した直後はマウスが行の上にあり、hover の薄い色が勝って選んだ行が見えなくなるので、後ろに置いて上書きする */
+  table.grid.pick tbody tr[aria-selected='true'] td, table.grid tbody tr[aria-selected='true'] td { background: var(--color-accent-soft); }
+  table.grid tbody tr[aria-selected='true'] td.rn { box-shadow: inset 3px 0 0 var(--color-accent); color: var(--color-accent-strong); }
   .null { color: var(--color-ghost); font-style: italic; }
   .mask { color: var(--color-muted); letter-spacing: 1px; }
 
-  .kv { display: grid; grid-template-columns: minmax(0, 150px) minmax(0, 1fr) 28px; font-size: 12px; }
+  .kv { display: grid; grid-template-columns: minmax(0, 120px) minmax(0, 1fr) 28px; font-size: 12px; }
   .kv > div { padding: 7px 0; border-bottom: 1px solid var(--color-line-soft); min-width: 0; }
   .kv .k { font-family: var(--font-mono); color: var(--color-muted); padding-right: 10px; overflow-wrap: anywhere; }
-  .kv .v { font-family: var(--font-mono); word-break: break-all; }
+  /* ID の数字が最後の 1 桁だけ折り返さないよう、数字と短い値は折り返さず、長い値だけどこでも折り返す */
+  .kv .v { font-family: var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kv .v.long { white-space: normal; word-break: break-all; }
 
   .copy-icon { width: 24px; height: 24px; border: 0; background: transparent; border-radius: 4px; cursor: pointer; color: var(--color-muted); display: inline-flex; align-items: center; justify-content: center; }
   .copy-icon:hover { background: var(--color-hover); color: var(--color-ink); }
@@ -111,6 +118,7 @@
   .cmd:hover { border-color: var(--color-ink); }
   .cmd:disabled { opacity: .45; cursor: not-allowed; border-color: var(--color-line); }
   .cmd .t { font-family: var(--font-mono); font-size: 13px; font-weight: 500; }
+  .cmd .t.prose { font-family: var(--font-sans); font-weight: 600; }
   .cmd .d { font-size: 12px; color: var(--color-muted); }
   .cmd.warn { border-color: #E9B27A; background: var(--color-warn-bg); }
   .cmd.warn:hover { border-color: var(--color-warn); }

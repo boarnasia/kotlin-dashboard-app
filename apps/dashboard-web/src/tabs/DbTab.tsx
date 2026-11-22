@@ -19,6 +19,10 @@ function formatTime(iso: string | null | undefined) {
   return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString('ja-JP')} ${time}`
 }
 
+// 数字（内部 ID など）と、1 行に収まる短い値は折り返さない
+const LONG = 28
+const isLong = (v: unknown) => typeof v !== 'number' && !/^-?\d+(\.\d+)?$/.test(display(v)) && display(v).length > LONG
+
 function display(v: unknown): string {
   return typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v)
 }
@@ -42,10 +46,16 @@ export function DbTab({ view, route, go }: Props) {
   const [reloadKey, setReloadKey] = useState(0)
   const rowFilterRef = useRef<HTMLInputElement>(null)
 
+  // slot の一覧を読み直しても DB の ID が同じなら、表の一覧と行を空にせず今の中身を残す
+  const shownDb = useRef<string | null>(null)
   useEffect(() => {
     if (!dbId) return
     let stale = false
-    setTables(null)
+    if (shownDb.current !== dbId) {
+      setTables(null)
+      setRows(null)
+    }
+    shownDb.current = dbId
     setTablesError(null)
     apiGet<DbTables>(dbTablesPath(dbId)).then((t) => !stale && setTables(t), (e) => !stale && setTablesError(e))
     return () => {
@@ -173,6 +183,7 @@ export function DbTab({ view, route, go }: Props) {
           <label htmlFor="tf" className="text-xs font-semibold">表 <span className="muted font-normal">{tables ? `${tables.items.length} 個` : ''}</span></label>
           <input id="tf" className="input" type="search" placeholder="表の名前で絞る" value={tableFilter} onChange={(e) => setTableFilter(e.target.value)} />
           <div className="flex max-h-[520px] flex-col gap-px overflow-y-auto" aria-label="表の一覧">
+            {!tables && !tablesError && <p role="status" className="muted m-0 px-2.5 py-1 text-xs">読み込み中…</p>}
             {shownTables.map((t) => (
               <button key={t.name} type="button" className="tbl" aria-current={t.name === table} onClick={() => open(current.db.id, t.name)}>
                 <span className="mono text-xs">{t.name}</span>
@@ -220,6 +231,10 @@ export function DbTab({ view, route, go }: Props) {
           )}
         </div>
 
+        {!rows && !tablesError && !rowsError && (
+          <div role="status" className="panel muted p-6 text-[13px]">{tables && !table ? 'この DB に表はありません。' : '読み込み中…'}</div>
+        )}
+
         {rows && (
           <div className="flex flex-wrap items-start gap-3">
             <div className="panel max-h-[640px] min-w-0 flex-[999_1_480px] overflow-auto">
@@ -263,7 +278,7 @@ export function DbTab({ view, route, go }: Props) {
             </div>
 
             {selRow && selected !== null && (
-              <aside aria-label="選んだ行" className="panel min-w-0 max-w-[420px] flex-[1_1_340px] px-4 py-3.5">
+              <aside aria-label="選んだ行" className="panel min-w-0 max-w-[440px] flex-[1_1_420px] px-4 py-3.5">
                 <div className="mb-1.5 flex items-center justify-between">
                   <h2 className="m-0 text-sm">行 {rows.offset + selected + 1}</h2>
                   <div className="flex gap-1.5">
@@ -276,7 +291,9 @@ export function DbTab({ view, route, go }: Props) {
                     const v = selRow[j]
                     return [
                       <div key={`${c.name}-k`} className="k">{c.name}</div>,
-                      <div key={`${c.name}-v`} className={c.masked ? 'v mask' : v === null ? 'v null' : 'v'}>{c.masked ? '（隠す）' : v === null ? 'null' : display(v)}</div>,
+                      <div key={`${c.name}-v`} className={c.masked ? 'v mask' : v === null ? 'v null' : isLong(v) ? 'v long' : 'v'} title={c.masked || v === null ? undefined : display(v)}>
+                        {c.masked ? '（隠す）' : v === null ? 'null' : display(v)}
+                      </div>,
                       <div key={`${c.name}-c`}>
                         {!c.masked && <CopyButton className="copy-icon" value={v === null ? 'null' : display(v)} label={`${c.name} をコピー`}><CopyIcon size={12} /></CopyButton>}
                       </div>,
