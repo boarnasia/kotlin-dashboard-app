@@ -37,7 +37,7 @@ describe('AccountsTab', () => {
 
     const seg = await screen.findByRole('group', { name: 'ログインを開く slot' })
     expect(within(seg).getAllByRole('button').map((b) => (b as HTMLButtonElement).disabled)).toEqual([false, false, true, true, true])
-    expect(screen.getByRole('link', { name: /admin を開く/ })).toHaveAttribute('href', 'https://local1.kotlin-admin.yamashita109.com/login')
+    expect(await screen.findByRole('link', { name: /admin を開く/ })).toHaveAttribute('href', 'https://local1.kotlin-admin.yamashita109.com/login')
 
     await userEvent.click(within(seg).getByRole('button', { name: '2' }))
 
