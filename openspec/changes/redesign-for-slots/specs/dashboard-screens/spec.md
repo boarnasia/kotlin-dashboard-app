@@ -168,11 +168,15 @@ DB の画面は、列の名前を押すと、その列で並べ替えて（も�
 - **THEN** 列の名前をキーにした JSON がクリップボードに入り、password_hash は null になる
 
 ### Requirement: DB の画面のパスと更新時刻
-DB の画面は、選んだ DB の slot・アプリ・ファイルの名前・表の名前、読み取り専用であること、行と列の数、ファイルの更新時刻、パスとそのコピーのボタン、読み直すボタンを出さなければならない（MUST）。
+DB の画面は、選んだ DB の slot・アプリ・ファイルの名前・表の名前、読み取り専用であること、行と列の数、ファイルの更新時刻、パスとその出どころ（.env か既定か）とコピーのボタン、読み直すボタンを出さなければならない（MUST）。
 
 #### Scenario: パスをコピーする
 - **WHEN** slot 1 の mypage の mypage.db を選んでパスのコピーを押す
 - **THEN** その worktree の var/mypage.db の絶対パスがクリップボードに入る
+
+#### Scenario: .env に書いていない DB
+- **WHEN** .env に ADMIN_DB_PATH の無い admin の worktree の admin.db を選ぶ
+- **THEN** パスの横に既定であることが出る
 
 ### Requirement: CLI の画面で対象の core.db を選ぶ
 CLI の画面は、対象の core.db を、GET /api/slots の core の DB から「slot・アプリ・ブランチ」で選ばせ、選んだもののパスを出さなければならない（MUST）。既定は dashboard 自身の core.db とする。実行の要求には、選んだ DB の ID を target に入れる。

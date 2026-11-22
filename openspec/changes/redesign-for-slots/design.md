@@ -8,6 +8,8 @@
 - CLI の公開中のお知らせは `notice visible`（コマンドの id は `notice-visible`）。画面案の「notice published」は今のコマンドに無いので、表示名は今のものに合わせる
 - 画面案は Design の canvas の形式（`*.dc.html`）。`renderVals()` の中の値は例で、色と部品の CSS は 4 つでほぼ同じ（ボタンの高さだけ 30px と 32px がある）
 
+上原の承認（2026-11-22）: 文字は @fontsource で自分で配る（9）・古い `/api/db/tables`・`/rows` は消す（6）・worktree を作るコマンドは `.env.example` を写して `LOCAL_SLOT` を書き換える（8）・ほかの worktree は `.env` から求めて出どころを画面に出す（2）・DB の ID の形（3）・「cli の DB」は dashboard の worktree の `CORE_DB_PATH`（2）・伏せ字の出し方（9）は、いずれも下の決めたことのとおり。
+
 ## Goals / Non-Goals
 
 **Goals:**
