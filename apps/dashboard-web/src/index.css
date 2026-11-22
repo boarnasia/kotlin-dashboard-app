@@ -82,22 +82,24 @@
   .input { height: 32px; border: 1px solid var(--color-line-strong); border-radius: 6px; padding: 0 10px; font: inherit; font-size: 13px; background: var(--color-surface); color: var(--color-ink); box-sizing: border-box; min-width: 0; }
   .input:focus { outline: 2px solid var(--color-accent); outline-offset: -1px; border-color: var(--color-accent); }
 
-  table.grid { border-collapse: separate; border-spacing: 0; font-size: 12px; width: max-content; min-width: 100%; }
-  table.grid th { position: sticky; top: 0; background: var(--color-hover); text-align: left; font-weight: 600; padding: 7px 10px; border-bottom: 1px solid var(--color-line-strong); border-right: 1px solid var(--color-line); white-space: nowrap; z-index: 1; }
-  table.grid th .ty { display: block; font-family: var(--font-mono); font-weight: 400; font-size: 10px; color: var(--color-muted); }
-  table.grid td { padding: 6px 10px; border-bottom: 1px solid var(--color-line-soft); border-right: 1px solid var(--color-hover); white-space: nowrap; max-width: 280px; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-mono); font-size: 12px; }
-  table.grid.pick tbody tr { cursor: pointer; }
-  table.grid.pick tbody tr:hover td { background: var(--color-row-hover); }
-  table.grid td.rn { color: var(--color-faint); text-align: right; background: #FAFAF8; }
+  /* grid は Tailwind のユーティリティ（display: grid）と重なり表の組み方が崩れるので、別の名前にする */
+  table.data-grid { border-collapse: separate; border-spacing: 0; font-size: 12px; width: max-content; min-width: 100%; }
+  table.data-grid th { position: sticky; top: 0; background: var(--color-hover); text-align: left; font-weight: 600; padding: 7px 10px; border-bottom: 1px solid var(--color-line-strong); border-right: 1px solid var(--color-line); white-space: nowrap; z-index: 1; }
+  table.data-grid th .ty { display: block; font-family: var(--font-mono); font-weight: 400; font-size: 10px; color: var(--color-muted); }
+  table.data-grid td { padding: 6px 10px; border-bottom: 1px solid var(--color-line-soft); border-right: 1px solid var(--color-hover); white-space: nowrap; max-width: 280px; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-mono); font-size: 12px; }
+  table.data-grid.pick tbody tr { cursor: pointer; }
+  table.data-grid.pick tbody tr:hover td { background: var(--color-row-hover); }
+  table.data-grid td.rn { color: var(--color-faint); text-align: right; background: #FAFAF8; }
   /* 押した直後はマウスが行の上にあり、hover の薄い色が勝って選んだ行が見えなくなるので、後ろに置いて上書きする */
-  table.grid.pick tbody tr[aria-selected='true'] td, table.grid tbody tr[aria-selected='true'] td { background: var(--color-accent-soft); }
-  table.grid tbody tr[aria-selected='true'] td.rn { box-shadow: inset 3px 0 0 var(--color-accent); color: var(--color-accent-strong); }
+  table.data-grid.pick tbody tr[aria-selected='true'] td, table.data-grid tbody tr[aria-selected='true'] td { background: var(--color-accent-soft); }
+  table.data-grid tbody tr[aria-selected='true'] td.rn { box-shadow: inset 3px 0 0 var(--color-accent); color: var(--color-accent-strong); }
   .null { color: var(--color-ghost); font-style: italic; }
   .mask { color: var(--color-muted); letter-spacing: 1px; }
 
-  .kv { display: grid; grid-template-columns: minmax(0, 120px) minmax(0, 1fr) 28px; font-size: 12px; }
+  /* 名前の列は中身に合わせて 160px まで広げ、それより長い名前だけ省略記号にする（折り返すと suspension_reas / on のように切れる） */
+  .kv { display: grid; grid-template-columns: fit-content(160px) minmax(0, 1fr) 28px; font-size: 12px; }
   .kv > div { padding: 7px 0; border-bottom: 1px solid var(--color-line-soft); min-width: 0; }
-  .kv .k { font-family: var(--font-mono); color: var(--color-muted); padding-right: 10px; overflow-wrap: anywhere; }
+  .kv .k { font-family: var(--font-mono); color: var(--color-muted); padding-right: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 160px; box-sizing: border-box; }
   /* ID の数字が最後の 1 桁だけ折り返さないよう、数字と短い値は折り返さず、長い値だけどこでも折り返す */
   .kv .v { font-family: var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .kv .v.long { white-space: normal; word-break: break-all; }

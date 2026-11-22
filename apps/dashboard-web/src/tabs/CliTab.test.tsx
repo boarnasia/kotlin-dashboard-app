@@ -234,4 +234,47 @@ describe('CliTab', () => {
     expect(screen.getByRole('heading', { name: 'コマンド' })).toHaveClass('font-bold')
     expect(screen.getByRole('heading', { name: '結果' })).toHaveClass('font-bold')
   })
+  it('表は 1 つの table の thead と tbody で、見出しと中身の列の数と並びが合う', async () => {
+    const migrations = [
+      { version: '1', description: 'init', state: 'applied', installedAt: '2026-11-17T21:58:30.000Z' },
+      { version: '7', description: 'notice', state: 'applied', installedAt: '2026-11-17T21:58:31.000Z' },
+    ]
+    const items = [
+      { displayNumber: 'M-000001', email: 'member01@example.com', name: '青木 一郎', status: 'active' },
+      { displayNumber: 'M-000002', email: 'member02@example.com', name: '石田 花子', status: 'active' },
+    ]
+    show({
+      'POST /api/cli/commands/db-status/runs': result('db-status', ['db', 'status', '--json'], ok('db status', { currentVersion: '7', migrations })),
+      'POST /api/cli/commands/user-list/runs': result('user-list', ['user', 'list'], ok('user list', { items, total: 2 })),
+    })
+
+    const check = (table: HTMLElement, keys: string[], rows: Record<string, string>[]) => {
+      // grid は Tailwind の display: grid と重なり、見出しと中身の列がずれる
+      expect(table).toHaveClass('data-grid')
+      expect(table).not.toHaveClass('grid')
+      expect(table.querySelectorAll('thead')).toHaveLength(1)
+      expect(table.querySelectorAll('tbody')).toHaveLength(1)
+      expect([...table.querySelectorAll('thead th')].map((th) => th.textContent)).toEqual(keys)
+      const body = [...table.querySelectorAll('tbody tr')]
+      expect(body).toHaveLength(rows.length)
+      body.forEach((tr, i) => expect([...tr.querySelectorAll('td')].map((td) => td.textContent)).toEqual(keys.map((k) => rows[i][k])))
+    }
+
+    await userEvent.click(await screen.findByRole('button', { name: 'db status' }))
+    check(await screen.findByRole('table', { name: 'data.migrations' }), ['version', 'description', 'state', 'installedAt'], migrations)
+
+    await userEvent.click(screen.getByRole('button', { name: 'user list' }))
+    check(await screen.findByRole('table', { name: 'data.items' }), ['displayNumber', 'email', 'name', 'status'], items)
+  })
+
+  it('要約からは、対象のパスと同じ値の path を外す', async () => {
+    const path = '/demo/repos/kotlin-dashboard-app/var/core.db'
+    show({ 'POST /api/cli/commands/db-status/runs': result('db-status', ['db', 'status', '--json'], ok('db status', { path, currentVersion: '7', pendingCount: 0 })) })
+
+    await userEvent.click(await screen.findByRole('button', { name: 'db status' }))
+
+    const res = await screen.findByRole('region', { name: '直近の結果' })
+    expect(within(res).getByLabelText('要約')).toHaveTextContent(/^currentVersion 7 · pendingCount 0$/)
+    expect(within(res).getAllByText(path)).toHaveLength(1)
+  })
 })

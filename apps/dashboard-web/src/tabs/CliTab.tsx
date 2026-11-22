@@ -66,13 +66,14 @@ function ObjectTable({ label, items }: { label: string; items: Record<string, un
  * data の形は コマンドごとに違うので、値が文字や数字の項目は 1 行の要約に、オブジェクトの配列は表にする
  * （db status の migrations など）。ほかの形は整形した JSON で出し、生の JSON はボタンの中に残す。
  */
-function DataView({ data }: { data: unknown }) {
+function DataView({ data, targetPath }: { data: unknown; targetPath?: string }) {
   if (isObjectList(data)) return <ObjectTable label="data" items={data} />
   if (data === null || typeof data !== 'object' || Array.isArray(data)) {
     return <pre className="m-0 overflow-x-auto p-3.5 text-xs">{JSON.stringify(data, null, 2)}</pre>
   }
   const entries = Object.entries(data as Record<string, unknown>)
-  const scalars = entries.filter(([, v]) => isScalar(v))
+  // 対象のパスは見出しの下に出しているので、同じ値の path は要約に重ねて出さない
+  const scalars = entries.filter(([k, v]) => isScalar(v) && !(k === 'path' && v === targetPath))
   const lists = entries.filter(([, v]) => isObjectList(v)) as [string, Record<string, unknown>[]][]
   const rest = entries.filter(([, v]) => !isScalar(v) && !isObjectList(v))
   return (
@@ -129,7 +130,7 @@ function ResultView({ entry, onAgain, busy }: { entry: Entry; onAgain: () => voi
       {raw ? (
         <pre className="m-0 overflow-x-auto p-3.5 text-xs">{JSON.stringify(r.output, null, 2)}{r.stderr ? `\n\n${r.stderr}` : ''}</pre>
       ) : r.output.ok ? (
-        <DataView data={r.output.data} />
+        <DataView data={r.output.data} targetPath={r.target?.path} />
       ) : (
         <div role="alert" className="errbox m-3.5">
           <div className="mono font-semibold">{r.output.error?.code}</div>

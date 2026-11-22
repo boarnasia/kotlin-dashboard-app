@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { App } from '../App'
 import { slotsView } from '../test/fixtures'
 import { DbTab } from './DbTab'
@@ -232,5 +233,28 @@ describe('DbTab', () => {
     expect(value('116295946576732160')).not.toHaveClass('long')
     expect(value('2026-11-17T21:58:34.301Z')).not.toHaveClass('long')
     expect(value('30c2cd11-e7c1-42e6-aa9f-3d3a30a956fb')).toHaveClass('long')
+  })
+
+  it('詳しい表示の列の名前は折り返さず、160px を超える名前だけ省略記号にして title に全部を入れる', async () => {
+    const name = 'suspension_reason_for_a_very_long_column_name'
+    window.location.hash = '#db/d1-core/member'
+    fakeApi({
+      ...routes,
+      'GET /api/db/sources/d1-core/tables/member/rows': {
+        body: { table: 'member', total: 1, limit: 100, offset: 0, sort: { column: null, order: 'asc' }, columns: [{ name: 'id', type: 'INTEGER', masked: false }, { name, type: 'TEXT', masked: false }], rows: [['1', 'デモ用の停止']] },
+      },
+    })
+    render(<App />)
+
+    await userEvent.click(await screen.findByText('デモ用の停止'))
+    const detail = screen.getByRole('complementary', { name: '選んだ行' })
+    const key = within(detail).getAllByText(name).find((el) => el.classList.contains('k'))!
+    expect(key).toHaveAttribute('title', name)
+    expect(within(screen.getByRole('table', { name: 'member の行' })).getByRole('columnheader', { name: /suspension/ }).closest('table')).toHaveClass('data-grid')
+    // vitest は apps/dashboard-web を作業ディレクトリにして動く
+    const css = readFileSync('src/index.css', 'utf8')
+    expect(css).toContain('grid-template-columns: fit-content(160px) minmax(0, 1fr) 28px')
+    expect(css).toMatch(/\.kv \.k \{[^}]*white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 160px;/)
+    expect(css).not.toMatch(/table\.grid\b/)
   })
 })

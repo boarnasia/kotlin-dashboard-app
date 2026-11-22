@@ -24,7 +24,7 @@ export function Cell({ value }: { value: unknown }) {
 export function Table({ head, rows, label }: { head: ReactNode[]; rows: ReactNode[][]; label?: string }) {
   return (
     <div className="overflow-x-auto">
-      <table aria-label={label} className="grid">
+      <table aria-label={label} className="data-grid">
         <thead>
           <tr>{head.map((h, i) => <th key={i} scope="col">{h}</th>)}</tr>
         </thead>

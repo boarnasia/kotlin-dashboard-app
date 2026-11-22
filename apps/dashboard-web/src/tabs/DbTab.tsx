@@ -238,7 +238,7 @@ export function DbTab({ view, route, go }: Props) {
         {rows && (
           <div className="flex flex-wrap items-start gap-3">
             <div className="panel max-h-[640px] min-w-0 flex-[999_1_480px] overflow-auto">
-              <table className="grid pick" aria-label={`${rows.table} の行`}>
+              <table className="data-grid pick" aria-label={`${rows.table} の行`}>
                 <thead>
                   <tr>
                     <th scope="col" className="text-right">#</th>
@@ -290,7 +290,7 @@ export function DbTab({ view, route, go }: Props) {
                   {rows.columns.map((c, j) => {
                     const v = selRow[j]
                     return [
-                      <div key={`${c.name}-k`} className="k">{c.name}</div>,
+                      <div key={`${c.name}-k`} className="k" title={c.name}>{c.name}</div>,
                       <div key={`${c.name}-v`} className={c.masked ? 'v mask' : v === null ? 'v null' : isLong(v) ? 'v long' : 'v'} title={c.masked || v === null ? undefined : display(v)}>
                         {c.masked ? '（隠す）' : v === null ? 'null' : display(v)}
                       </div>,
