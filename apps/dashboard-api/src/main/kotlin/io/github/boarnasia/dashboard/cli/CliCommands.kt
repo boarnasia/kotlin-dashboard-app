@@ -61,7 +61,7 @@ data class CliCommand(
 
 /**
  * dashboard から実行できるコマンドはこの一覧だけ。staff list は staff:admin が要り、読む管理者 S-000006 では
- * 必ず FORBIDDEN になるので入れない（上原の判断。管理者は core.db とアカウントのタブで見る）。
+ * 必ず FORBIDDEN になるので入れない（上原の判断。管理者は DB の画面とアカウントの画面で見る）。
  */
 object CliCommands {
     const val READ_ACTOR = "S-000006"

@@ -57,7 +57,7 @@
 
 ## 9. 文書と全体の確かめ
 
-- [ ] 9.1 README の画面の説明と API の一覧を、5 つの画面・`/api/slots`・新しい DB のパス・`target` に直す。README のパスとコマンドが、実装のものと同じであることを読み合わせて確かめる
+- [x] 9.1 README の画面の説明と API の一覧を、5 つの画面・`/api/slots`・新しい DB のパス・`target` に直す。README のパスとコマンドが、実装のものと同じであることを読み合わせて確かめる
 - [ ] 9.2 `./gradlew test` と、`apps/dashboard-web` で `npm test`・`npm run typecheck`・`npm run build` が全て通ることを確かめる
 - [ ] 9.3 上原の了解を得て、slot 1 以外（または上原が起動した slot 1）で api と web を動かし、幅 1440px と 375px でスロット・DB・CLI・アカウントの画面を画面案と見比べ、375px でページが横にスクロールしないこと、画面を開いても外のホストへの要求が出ないこと（ブラウザの Network）を確かめる
 
