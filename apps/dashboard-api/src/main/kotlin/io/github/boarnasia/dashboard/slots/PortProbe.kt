@@ -6,9 +6,12 @@ import java.time.Duration
 import java.util.concurrent.Executors
 
 /** HTTP で叩くと起動中の api のログを汚し Host の確認で 403 にもなるので、TCP の接続だけで確かめる。 */
-class PortProbe(private val timeout: Duration = Duration.ofMillis(200)) {
+class PortProbe(
+    private val timeout: Duration = Duration.ofMillis(200),
+    private val host: String = "127.0.0.1",
+) {
     fun listening(port: Int): Boolean = try {
-        Socket().use { it.connect(InetSocketAddress("127.0.0.1", port), timeout.toMillis().toInt()); true }
+        Socket().use { it.connect(InetSocketAddress(host, port), timeout.toMillis().toInt()); true }
     } catch (_: Exception) {
         false
     }

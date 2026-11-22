@@ -38,6 +38,17 @@ class DbIdsAndPortsTest {
     }
 
     @Test
+    fun `届かない宛先は 1 秒以内に打ち切って待ち受けていないとする`() {
+        // TEST-NET-1 は経路が無いので、ネットワークによっては打ち切りまで待たずにすぐ失敗する。そのため下限は見ない
+        val started = System.nanoTime()
+
+        val result = PortProbe(host = "192.0.2.1").listening(8101)
+
+        result shouldBe false
+        ((System.nanoTime() - started) / 1_000_000 < 1000) shouldBe true
+    }
+
+    @Test
     fun `30 個を並べて確かめても 1 秒かからない`() {
         val ports = (1..30).map { ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")).let { s -> val p = s.localPort; s.close(); p } }
         val started = System.nanoTime()
