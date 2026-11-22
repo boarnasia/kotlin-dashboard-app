@@ -22,6 +22,7 @@ import tools.jackson.databind.json.JsonMapper
 import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.DriverManager
+import io.github.boarnasia.dashboard.slots.GitRepos
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -37,6 +38,8 @@ class ApiTest {
         val cliDir: Path = Files.createDirectories(root.resolve("cli"))
         val dataDir: Path = Files.createDirectories(root.resolve("data"))
         val seedDir: Path = Files.createDirectories(root.resolve("seed"))
+        val repos: Path = Files.createDirectories(root.resolve("repos")).toRealPath()
+        val selfRepo: Path = GitRepos.init(repos.resolve("kotlin-dashboard-app"), "LOCAL_SLOT=1\n")
 
         @JvmStatic
         @DynamicPropertySource
@@ -44,6 +47,7 @@ class ApiTest {
             registry.add("CORE_CLI_PATH") { cliDir.resolve("core-cli").toString() }
             registry.add("CORE_DB_PATH") { dataDir.resolve("core.db").toString() }
             registry.add("CORE_SEED_DIR") { seedDir.toString() }
+            registry.add("dashboard.self-dir") { selfRepo.toString() }
         }
     }
 
@@ -78,6 +82,7 @@ class ApiTest {
             body["error"]["message"].asString() shouldContain "local1.kotlin-dashboard.yamashita109.com"
         }
         call(get("/api/settings")).first.status shouldBe 403
+        call(get("/api/slots").header("Host", "evil.example:8301")).first.status shouldBe 403
         listOf("local1.kotlin-dashboard.yamashita109.com", "LOCAL1.kotlin-dashboard.yamashita109.com", "127.0.0.1:8301", "localhost:8301", "127.0.0.1:5301", "localhost:5301").forEach {
             call(get("/api/settings").header("Host", it)).first.status shouldBe 200
         }
@@ -216,5 +221,21 @@ class ApiTest {
         body["staff"][0]["displayNumber"].asString() shouldBe "S-000001"
         body["notes"].size() shouldBe 2
         Files.delete(seedDir.resolve("staff.json"))
+    }
+
+    @Test
+    fun `slots は worktree と DB と Caddy を返す`() {
+        val (res, body) = call(get("/api/slots").local())
+
+        res.status shouldBe 200
+        body["self"]["slot"].asInt() shouldBe 1
+        body["caddy"]["port"].asInt() shouldBe 443
+        val dash = body["worktrees"].values().single()
+        dash["app"].asString() shouldBe "dashboard"
+        dash["self"].asBoolean() shouldBe true
+        dash["databases"][0]["path"].asString() shouldBe dataDir.resolve("core.db").toString()
+        dash["databases"][0]["exists"].asBoolean() shouldBe false
+        body["warnings"].values().map { it["code"].asString() } shouldContainExactly listOf("REPO_NOT_FOUND", "REPO_NOT_FOUND")
+        Files.exists(dataDir.resolve("core.db")) shouldBe false
     }
 }

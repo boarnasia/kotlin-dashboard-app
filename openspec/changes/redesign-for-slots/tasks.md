@@ -2,12 +2,12 @@
 
 ## 1. slot の一覧の API（dashboard-slots）
 
-- [ ] 1.1 `git worktree list --porcelain` の読み手（`worktree`・`HEAD`・`branch`・`detached`・`prunable`）を作り、porcelain の文字列を与えるテストで、ブランチ・detached・prunable を読めることを確かめる
-- [ ] 1.2 git をシェルを通さずに 5 秒で打ち切って実行し、リポジトリごとに 10 秒使い回す部品を作る。主の worktree を `rev-parse --git-common-dir` で求め、隣の 3 つのリポジトリを探す。テストで一時ディレクトリに主の repo と worktree を `git init`・`git worktree add` で作り、worktree の中から探しても主の隣を見ること・リポジトリが無いと `REPO_NOT_FOUND` になることを確かめる
-- [ ] 1.3 worktree の `.env` を properties の形で読み、`LOCAL_SLOT`（`LocalSlot.parse` の規則で、不正は元の値を残す）と DB のパス（`.env` か既定、出どころ付き）を求める。dashboard 自身は `DashboardSettings` と `LocalSlot` を使う。テストで、`.env` 無し・`LOCAL_SLOT=6`・`" 2 "`・`ADMIN_DB_PATH` 無し・`~/` のパス・環境変数で上書きした dashboard 自身を確かめる
-- [ ] 1.4 DB の ID（`{app}-{実パスの SHA-256 の先頭 10 桁}-{kind}`）と、ID から DB を引く表を作る。知らない ID では 1 回だけ走査し直す。テストで、同じパスなら同じ ID・パスを含まないこと・`../` を含む文字列が引けないことを確かめる
-- [ ] 1.5 127.0.0.1 への TCP の接続（200ms）で、各 worktree の api・web のポートと 443 を並べて確かめる部品を作る。テストで、テストの中で開いた `ServerSocket` のポートは待ち受け中、閉じたポートは待ち受けていないになり、30 個を確かめても 1 秒かからないことを確かめる
-- [ ] 1.6 `GET /api/slots` を作り、design の 4 の形で返す。同じアプリの同じ slot に `DUPLICATE_SLOT` を出す。`ApiTest` 系のテストで、一時ディレクトリの 3 つのリポジトリ（mypage の 2 つの worktree を slot 1 にする）から、worktree・slot・DB・警告・`caddy`・`self` が返ること、DB のファイルが作られないことを確かめる。Host の確認が `/api/slots` にもかかることも確かめる
+- [x] 1.1 `git worktree list --porcelain` の読み手（`worktree`・`HEAD`・`branch`・`detached`・`prunable`）を作り、porcelain の文字列を与えるテストで、ブランチ・detached・prunable を読めることを確かめる
+- [x] 1.2 git をシェルを通さずに 5 秒で打ち切って実行し、リポジトリごとに 10 秒使い回す部品を作る。主の worktree を `rev-parse --git-common-dir` で求め、隣の 3 つのリポジトリを探す。テストで一時ディレクトリに主の repo と worktree を `git init`・`git worktree add` で作り、worktree の中から探しても主の隣を見ること・リポジトリが無いと `REPO_NOT_FOUND` になることを確かめる
+- [x] 1.3 worktree の `.env` を properties の形で読み、`LOCAL_SLOT`（`LocalSlot.parse` の規則で、不正は元の値を残す）と DB のパス（`.env` か既定、出どころ付き）を求める。dashboard 自身は `DashboardSettings` と `LocalSlot` を使う。テストで、`.env` 無し・`LOCAL_SLOT=6`・`" 2 "`・`ADMIN_DB_PATH` 無し・`~/` のパス・環境変数で上書きした dashboard 自身を確かめる
+- [x] 1.4 DB の ID（`{app}-{実パスの SHA-256 の先頭 10 桁}-{kind}`）と、ID から DB を引く表を作る。知らない ID では 1 回だけ走査し直す。テストで、同じパスなら同じ ID・パスを含まないこと・`../` を含む文字列が引けないことを確かめる
+- [x] 1.5 127.0.0.1 への TCP の接続（200ms）で、各 worktree の api・web のポートと 443 を並べて確かめる部品を作る。テストで、テストの中で開いた `ServerSocket` のポートは待ち受け中、閉じたポートは待ち受けていないになり、30 個を確かめても 1 秒かからないことを確かめる
+- [x] 1.6 `GET /api/slots` を作り、design の 4 の形で返す。同じアプリの同じ slot に `DUPLICATE_SLOT` を出す。`ApiTest` 系のテストで、一時ディレクトリの 3 つのリポジトリ（mypage の 2 つの worktree を slot 1 にする）から、worktree・slot・DB・警告・`caddy`・`self` が返ること、DB のファイルが作られないことを確かめる。Host の確認が `/api/slots` にもかかることも確かめる
 
 ## 2. DB のビューワーを複数の DB に広げる（dashboard-db-viewer）
 

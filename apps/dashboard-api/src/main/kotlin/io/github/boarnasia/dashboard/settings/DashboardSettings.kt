@@ -73,7 +73,7 @@ data class DashboardSettings(
             )
         }
 
-        private fun resolve(baseDir: Path, value: String): Path {
+        fun resolve(baseDir: Path, value: String): Path {
             val expanded = if (value == "~" || value.startsWith("~/")) System.getProperty("user.home") + value.substring(1) else value
             return baseDir.resolve(expanded).normalize().toAbsolutePath()
         }
