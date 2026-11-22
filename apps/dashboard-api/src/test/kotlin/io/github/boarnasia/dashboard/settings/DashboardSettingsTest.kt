@@ -46,7 +46,6 @@ class DashboardSettingsTest {
         s.status().map { it.status } shouldContainExactly listOf("not_found", "not_found", "ok")
         s.cliTimeout shouldBe Duration.ofSeconds(5)
         shouldThrow<ApiException> { s.requireCli() }.code shouldBe "CLI_NOT_FOUND"
-        shouldThrow<ApiException> { s.requireExistingDb() }.code shouldBe "CORE_DB_NOT_FOUND"
         Files.exists(dir.resolve("data/core.db")) shouldBe false
     }
 

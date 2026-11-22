@@ -40,6 +40,8 @@ class ApiTest {
         val seedDir: Path = Files.createDirectories(root.resolve("seed"))
         val repos: Path = Files.createDirectories(root.resolve("repos")).toRealPath()
         val selfRepo: Path = GitRepos.init(repos.resolve("kotlin-dashboard-app"), "LOCAL_SLOT=1\n")
+        val mypageRepo: Path = GitRepos.init(repos.resolve("kotlin-mypage-app"), "LOCAL_SLOT=1\n")
+        val adminRepo: Path = GitRepos.init(repos.resolve("kotlin-admin-app"), "LOCAL_SLOT=2\nADMIN_DB_PATH=./data/admin.db\n")
 
         @JvmStatic
         @DynamicPropertySource
@@ -185,28 +187,91 @@ class ApiTest {
         FakeCli.args(cliDir) shouldContainExactly listOf("db", "reset", "--yes", "--json")
     }
 
+    private fun dbId(app: String, kind: String): String =
+        call(get("/api/slots").local()).second["worktrees"].values().first { it["app"].asString() == app }["databases"].values()
+            .first { it["kind"].asString() == kind }["id"].asString()
+
+    private fun sqlite(path: Path, vararg sql: String) {
+        Files.createDirectories(path.parent)
+        DriverManager.getConnection("jdbc:sqlite:$path").use { c -> c.createStatement().use { st -> sql.forEach { st.executeUpdate(it) } } }
+    }
+
     @Test
-    fun `core db の表と行`() {
-        call(get("/api/db/tables").local()).let { (res, body) -> res.status shouldBe 404; body["error"]["code"].asString() shouldBe "CORE_DB_NOT_FOUND" }
+    fun `DB の ID で表と行を読む`() {
+        val core = dbId("dashboard", "core")
+        call(get("/api/db/sources/$core/tables").local()).let { (res, body) -> res.status shouldBe 404; body["error"]["code"].asString() shouldBe "DB_FILE_NOT_FOUND" }
         Files.exists(dataDir.resolve("core.db")) shouldBe false
 
-        DriverManager.getConnection("jdbc:sqlite:${dataDir.resolve("core.db")}").use { c ->
-            c.createStatement().use {
-                it.executeUpdate("CREATE TABLE staff (id INTEGER PRIMARY KEY, email TEXT, password_hash TEXT)")
-                it.executeUpdate("INSERT INTO staff VALUES (115575700000000123, 'admin@example.com', 'secret-hash')")
-            }
+        sqlite(
+            dataDir.resolve("core.db"),
+            "CREATE TABLE staff (id INTEGER PRIMARY KEY, email TEXT, password_hash TEXT)",
+            "INSERT INTO staff VALUES (115575700000000123, 'admin@example.com', 'secret-hash')",
+            "CREATE TABLE member (id INTEGER PRIMARY KEY, email TEXT)",
+            *(1..10).map { "INSERT INTO member (email) VALUES ('member$it@example.com')" }.toTypedArray(),
+        )
+        call(get("/api/db/sources/$core/tables").local()).let { (res, body) ->
+            res.status shouldBe 200
+            body["id"].asString() shouldBe core
+            body["app"].asString() shouldBe "dashboard"
+            body["path"].asString() shouldBe dataDir.resolve("core.db").toString()
+            body["file"]["sizeBytes"].asLong() shouldBe Files.size(dataDir.resolve("core.db"))
+            body["file"].has("modifiedAt") shouldBe true
+            body["items"].values().map { it["name"].asString() } shouldContainExactly listOf("member", "staff")
         }
-        call(get("/api/db/tables").local()).second["items"][0]["name"].asString() shouldBe "staff"
-        call(get("/api/db/tables/staff/rows").local()).let { (res, body) ->
+        call(get("/api/db/sources/$core/tables/staff/rows").local()).let { (res, body) ->
             res.status shouldBe 200
             body["limit"].asInt() shouldBe 100
             body["rows"][0].values().map { if (it.isNull) null else it.asString() } shouldContainExactly listOf("115575700000000123", "admin@example.com", null)
             body["columns"][2]["masked"].asBoolean() shouldBe true
             res.contentAsString.contains("secret-hash") shouldBe false
         }
-        call(get("/api/db/tables/nothing/rows").local()).first.status shouldBe 404
-        call(get("/api/db/tables/staff/rows?limit=501").local()).first.status shouldBe 400
-        call(get("/api/db/tables/staff/rows?limit=abc").local()).first.status shouldBe 400
+        call(get("/api/db/sources/$core/tables/member/rows?limit=3&offset=3").local()).second.let { body ->
+            body["rows"].values().map { it[1].asString() } shouldContainExactly listOf("member4@example.com", "member5@example.com", "member6@example.com")
+            body["total"].asInt() shouldBe 10
+        }
+        call(get("/api/db/sources/$core/tables/member/rows?sort=email&order=desc&limit=1").local()).second.let { body ->
+            body["rows"][0][1].asString() shouldBe "member9@example.com"
+            body["sort"]["column"].asString() shouldBe "email"
+            body["sort"]["order"].asString() shouldBe "desc"
+        }
+        call(get("/api/db/sources/$core/tables/staff/rows?sort=password_hash").local()).first.status shouldBe 400
+        call(get("/api/db/sources/$core/tables/nothing/rows").local()).let { (res, body) -> res.status shouldBe 404; body["error"]["code"].asString() shouldBe "TABLE_NOT_FOUND" }
+        call(get("/api/db/sources/$core/tables/member%3BDROP%20TABLE%20member/rows").local()).first.status shouldBe 404
+        call(get("/api/db/sources/$core/tables/staff/rows?limit=501").local()).first.status shouldBe 400
+        call(get("/api/db/sources/$core/tables/staff/rows?limit=abc").local()).first.status shouldBe 400
+        call(get("/api/db/sources/$core/tables/member/rows").local()).second["total"].asInt() shouldBe 10
+    }
+
+    @Test
+    fun `知らない ID とパスを混ぜた ID は UNKNOWN_DB`() {
+        listOf("no-such-db", "..%2F..%2Fetc%2Fpasswd", "dashboard-0000000000-core").forEach { id ->
+            call(get("/api/db/sources/$id/tables").local()).let { (res, body) -> res.status shouldBe 404; body["error"]["code"].asString() shouldBe "UNKNOWN_DB" }
+        }
+        call(get("/api/db/tables").local()).first.status shouldBe 404
+    }
+
+    @Test
+    fun `mypage と admin の session の token_hash は隠す`() {
+        sqlite(
+            mypageRepo.resolve("var/mypage.db"),
+            "CREATE TABLE session (token_hash TEXT NOT NULL PRIMARY KEY, member_id INTEGER NOT NULL, created_at TEXT NOT NULL)",
+            "INSERT INTO session VALUES ('mypage-secret', 1, '2026-11-22T00:00:00Z')",
+        )
+        sqlite(
+            adminRepo.resolve("data/admin.db"),
+            "CREATE TABLE session (token_hash TEXT NOT NULL PRIMARY KEY, staff_id INTEGER NOT NULL)",
+            "CREATE TABLE audit_log (id INTEGER PRIMARY KEY, action TEXT)",
+            "INSERT INTO session VALUES ('admin-secret', 6)",
+        )
+        listOf(dbId("mypage", "mypage") to "mypage-secret", dbId("admin", "admin") to "admin-secret").forEach { (id, secret) ->
+            val (res, body) = call(get("/api/db/sources/$id/tables/session/rows").local())
+            res.status shouldBe 200
+            body["columns"][0]["name"].asString() shouldBe "token_hash"
+            body["columns"][0]["masked"].asBoolean() shouldBe true
+            body["rows"][0][0].isNull shouldBe true
+            res.contentAsString.contains(secret) shouldBe false
+        }
+        call(get("/api/db/sources/${dbId("admin", "admin")}/tables").local()).second["items"].values().map { it["name"].asString() } shouldContainExactly listOf("audit_log", "session")
     }
 
     @Test
@@ -230,12 +295,14 @@ class ApiTest {
         res.status shouldBe 200
         body["self"]["slot"].asInt() shouldBe 1
         body["caddy"]["port"].asInt() shouldBe 443
-        val dash = body["worktrees"].values().single()
+        body["worktrees"].values().map { it["app"].asString() to it["slot"].asInt() } shouldContainExactly listOf("mypage" to 1, "admin" to 2, "dashboard" to 1)
+        body["worktrees"][1]["databases"][1]["source"].asString() shouldBe "env"
+        val dash = body["worktrees"][2]
         dash["app"].asString() shouldBe "dashboard"
         dash["self"].asBoolean() shouldBe true
         dash["databases"][0]["path"].asString() shouldBe dataDir.resolve("core.db").toString()
         dash["databases"][0]["exists"].asBoolean() shouldBe false
-        body["warnings"].values().map { it["code"].asString() } shouldContainExactly listOf("REPO_NOT_FOUND", "REPO_NOT_FOUND")
+        body["warnings"].size() shouldBe 0
         Files.exists(dataDir.resolve("core.db")) shouldBe false
     }
 }

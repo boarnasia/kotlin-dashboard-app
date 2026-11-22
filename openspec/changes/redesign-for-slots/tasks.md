@@ -11,10 +11,10 @@
 
 ## 2. DB のビューワーを複数の DB に広げる（dashboard-db-viewer）
 
-- [ ] 2.1 `CoreDbReader` を表示名とパスを受ける `SqliteReader` にし、`DB_FILE_NOT_FOUND`・`DB_OPEN_FAILED` を返す。今の `CoreDbReaderTest` を移し、読んでも中身と更新時刻が変わらないこと・SQLite でないファイルで `DB_OPEN_FAILED` になることを確かめる
-- [ ] 2.2 `sort`・`order` を足す。実在し隠していない列だけを `ORDER BY "<列>", rowid` に使い、rowid の無い表は主キーで並べる。テストで、名前の降順・無い列と SQL を混ぜた列と `password_hash` が `BAD_PARAMS`・WITHOUT ROWID の表でも順が決まることを確かめる
-- [ ] 2.3 ファイルの大きさと、DB と `-wal` の新しいほうの更新時刻を返す。テストで、WAL の DB に書き込んで `-wal` だけが新しいときにその時刻になることと、別の接続が書き込み中でも読めることを確かめる
-- [ ] 2.4 `GET /api/db/sources/{dbId}/tables` と `.../tables/{name}/rows` を作り、古い `GET /api/db/tables`・`/rows` を消す。`ApiTest` で、`UNKNOWN_DB`・パスを混ぜた ID・`TABLE_NOT_FOUND`・2 ページ目を確かめる。mypage.db と admin.db を模した DB（`session.token_hash` を持つ）を作り、`token_hash` が masked で値が null になることを確かめる
+- [x] 2.1 `CoreDbReader` を表示名とパスを受ける `SqliteReader` にし、`DB_FILE_NOT_FOUND`・`DB_OPEN_FAILED` を返す。今の `CoreDbReaderTest` を移し、読んでも中身と更新時刻が変わらないこと・SQLite でないファイルで `DB_OPEN_FAILED` になることを確かめる
+- [x] 2.2 `sort`・`order` を足す。実在し隠していない列だけを `ORDER BY "<列>", rowid` に使い、rowid の無い表は主キーで並べる。テストで、名前の降順・無い列と SQL を混ぜた列と `password_hash` が `BAD_PARAMS`・WITHOUT ROWID の表でも順が決まることを確かめる
+- [x] 2.3 ファイルの大きさと、DB と `-wal` の新しいほうの更新時刻を返す。テストで、WAL の DB に書き込んで `-wal` だけが新しいときにその時刻になることと、別の接続が書き込み中でも読めることを確かめる
+- [x] 2.4 `GET /api/db/sources/{dbId}/tables` と `.../tables/{name}/rows` を作り、古い `GET /api/db/tables`・`/rows` を消す。`ApiTest` で、`UNKNOWN_DB`・パスを混ぜた ID・`TABLE_NOT_FOUND`・2 ページ目を確かめる。mypage.db と admin.db を模した DB（`session.token_hash` を持つ）を作り、`token_hash` が masked で値が null になることを確かめる
 
 ## 3. CLI の対象と「作り直して seed を入れる」（dashboard-cli-runner）
 

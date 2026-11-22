@@ -37,6 +37,6 @@ class UnconfiguredApiTest {
         body["error"]["code"].asString() shouldBe "SETTINGS_MISSING"
         body["error"]["message"].asString() shouldContain "CORE_DB_PATH"
 
-        mvc.perform(get("/api/db/tables").header("Host", "127.0.0.1:8301")).andReturn().response.status shouldBe 503
+        mvc.perform(get("/api/db/tables").header("Host", "127.0.0.1:8301")).andReturn().response.status shouldBe 404
     }
 }

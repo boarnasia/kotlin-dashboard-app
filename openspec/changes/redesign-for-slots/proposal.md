@@ -30,6 +30,7 @@
 
 - `dashboard-db-viewer`: 対象を 1 つの core.db から、DB の ID で選ぶ複数の DB に広げる。並べ替えとファイルの更新時刻を足す
 - `dashboard-cli-runner`: 対象の core.db を選べるようにする。「作り直して seed を入れる」を足す。結果に対象を含める
+- `dashboard-settings`: 古い DB のパスを消したので、エラーの一覧から CORE_DB_NOT_FOUND を外し、DB のファイルが無いときは DB のビューワーの DB_FILE_NOT_FOUND に従う
 - `dashboard-screens`: 4 つのタブを、5 つの画面（スロット・DB・CLI・アカウント・デモの手順）に組み直す。各画面の振る舞いを画面案に合わせて書き直す
 
 ## Impact

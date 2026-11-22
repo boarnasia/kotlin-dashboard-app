@@ -24,14 +24,6 @@ data class DashboardSettings(
 
     fun requireDbPath(): Path = dbPath ?: throw missing(DB)
 
-    fun requireExistingDb(): Path {
-        val path = requireDbPath()
-        if (!Files.isRegularFile(path)) {
-            throw ApiException(HttpStatus.NOT_FOUND, "CORE_DB_NOT_FOUND", "$DB の $path に core.db がありません。CLI のタブで db migrate を実行してください")
-        }
-        return path
-    }
-
     fun requireSeedDir(): Path {
         if (!Files.isDirectory(seedDir)) {
             throw ApiException(HttpStatus.SERVICE_UNAVAILABLE, "SEED_NOT_FOUND", "$SEED の $seedDir にディレクトリがありません")
