@@ -102,4 +102,33 @@ class SlotScannerTest {
         s.findDb(DbIds.of(SlotApp.ADMIN, later, DbKind.ADMIN)) shouldNotBe null
         scanner(dash).scan().worktrees.first { it.app == "admin" }.databases.first().id shouldBe view.worktrees.first { it.app == "admin" }.databases.first().id
     }
+
+    @Test
+    fun `Mailpit の SMTP と画面のポートを確かめる`() {
+        val dash = GitRepos.init(tmp.toRealPath().resolve("kotlin-dashboard-app"))
+
+        val view = scanner(dash).scan()
+
+        view.mailpit.smtp.port shouldBe 1025
+        view.mailpit.web.port shouldBe 8025
+    }
+
+    @Test
+    fun `シンボリックリンクで同じファイルを指す core の DB は実体のパスが同じになる`() {
+        val root = tmp.toRealPath()
+        val shared = Files.createDirectories(root.resolve("shared/slot1"))
+        Files.createSymbolicLink(root.resolve("link"), root.resolve("shared"))
+        val dash = GitRepos.init(root.resolve("kotlin-dashboard-app"), "LOCAL_SLOT=1\n")
+        val mypage = GitRepos.init(root.resolve("kotlin-mypage-app"), "LOCAL_SLOT=1\nCORE_DB_PATH=${root.resolve("link/slot1/core.db")}\n")
+        val admin = GitRepos.init(root.resolve("kotlin-admin-app"), "LOCAL_SLOT=1\nCORE_DB_PATH=${shared.resolve("core.db")}\n")
+
+        val view = scanner(dash, shared.resolve("core.db")).scan()
+
+        val core = view.worktrees.associate { it.app to it.databases.first { d -> d.kind == "core" } }
+        core.getValue("mypage").path shouldBe root.resolve("link/slot1/core.db").toString()
+        core.values.map { it.realPath }.distinct() shouldContainExactly listOf(shared.resolve("core.db").toString())
+        core.getValue("mypage").exists shouldBe false
+        view.worktrees.first { it.app == "admin" }.databases.first { it.kind == "admin" }.realPath shouldBe admin.resolve("var/admin.db").toString()
+        mypage shouldNotBe admin
+    }
 }

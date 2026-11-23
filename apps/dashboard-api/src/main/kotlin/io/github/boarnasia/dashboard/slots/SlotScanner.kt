@@ -10,7 +10,10 @@ import java.time.Clock
 import java.time.Instant
 
 data class PortView(val port: Int, val listening: Boolean)
-data class DbView(val id: String, val kind: String, val file: String, val path: String, val source: String, val exists: Boolean, val modifiedAt: String?)
+data class DbView(
+    val id: String, val kind: String, val file: String, val path: String, val realPath: String,
+    val source: String, val exists: Boolean, val modifiedAt: String?,
+)
 data class WorktreeView(
     val app: String, val path: String, val exists: Boolean, val main: Boolean, val self: Boolean,
     val branch: String?, val head: String?,
@@ -21,8 +24,9 @@ data class WorktreeView(
 data class AppView(val app: String, val number: Int, val repo: String, val repoPath: String, val found: Boolean)
 data class SelfView(val app: String, val slot: Int, val worktreePath: String)
 data class SlotWarning(val code: String, val message: String, val app: String? = null, val slot: Int? = null, val paths: List<String> = emptyList())
+data class MailpitPorts(val smtp: PortView, val web: PortView)
 data class SlotsView(
-    val checkedAt: String, val self: SelfView, val caddy: PortView,
+    val checkedAt: String, val self: SelfView, val caddy: PortView, val mailpit: MailpitPorts,
     val apps: List<AppView>, val worktrees: List<WorktreeView>, val warnings: List<SlotWarning>,
 )
 
@@ -82,7 +86,7 @@ class SlotScanner(
             }
         }
 
-        val ports = found.flatMap { f -> f.config.slot.value?.let { listOf(f.app.apiPort(it), f.app.webPort(it)) } ?: emptyList() } + CADDY_PORT
+        val ports = found.flatMap { f -> f.config.slot.value?.let { listOf(f.app.apiPort(it), f.app.webPort(it)) } ?: emptyList() } + CADDY_PORT + MAILPIT_SMTP_PORT + MAILPIT_WEB_PORT
         val listening = probe.listening(ports)
 
         val newEntries = linkedMapOf<String, DbEntry>()
@@ -91,7 +95,7 @@ class SlotScanner(
             val dbs = f.config.databases.map { db ->
                 val id = DbIds.of(f.app, f.wt.path, db.kind)
                 newEntries[id] = DbEntry(id, f.app, db.kind, db.path, db.source, f.wt.path, slot, f.wt.branch)
-                DbView(id, db.kind.key, db.path.fileName.toString(), db.path.toString(), db.source, Files.isRegularFile(db.path), DbFiles.modifiedAt(db.path)?.toString())
+                DbView(id, db.kind.key, db.path.fileName.toString(), db.path.toString(), DbFiles.realPath(db.path).toString(), db.source, Files.isRegularFile(db.path), DbFiles.modifiedAt(db.path)?.toString())
             }
             WorktreeView(
                 app = f.app.key, path = f.wt.path.toString(), exists = Files.isDirectory(f.wt.path) && !f.wt.prunable, main = f.main, self = f.self,
@@ -113,6 +117,7 @@ class SlotScanner(
             checkedAt = Instant.now(clock).toString(),
             self = SelfView(SlotApp.DASHBOARD.key, localSlot.number, loc.selfWorktree.toString()),
             caddy = PortView(CADDY_PORT, listening.getValue(CADDY_PORT)),
+            mailpit = MailpitPorts(PortView(MAILPIT_SMTP_PORT, listening.getValue(MAILPIT_SMTP_PORT)), PortView(MAILPIT_WEB_PORT, listening.getValue(MAILPIT_WEB_PORT))),
             apps = apps, worktrees = worktrees, warnings = warnings,
         )
     }
@@ -137,10 +142,23 @@ class SlotScanner(
 
     companion object {
         const val CADDY_PORT = 443
+
+        // ops/compose.yaml の Mailpit
+        const val MAILPIT_SMTP_PORT = 1025
+        const val MAILPIT_WEB_PORT = 8025
     }
 }
 
 object DbFiles {
+    /** 共有の core.db のディレクトリがまだ無いこともあるので、あるところまでの親を解いて残りを足す。 */
+    fun realPath(path: Path): Path {
+        val abs = path.toAbsolutePath().normalize()
+        var existing: Path? = abs
+        while (existing != null && !Files.exists(existing)) existing = existing.parent
+        if (existing == null) return abs
+        return existing.toRealPath().resolve(existing.relativize(abs))
+    }
+
     /** WAL では書き込みが先に -wal に入り、DB のファイルの時刻が変わらないので、新しいほうを使う。 */
     fun modifiedAt(path: Path): Instant? {
         if (!Files.isRegularFile(path)) return null

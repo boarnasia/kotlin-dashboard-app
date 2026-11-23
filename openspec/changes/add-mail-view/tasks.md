@@ -2,15 +2,15 @@
 
 ## 1. Mailpit を読む API（dashboard-mail-viewer）
 
-- [ ] 1.1 試験の中で立てる偽の Mailpit（JDK の HttpServer）で、一覧・raw・500・応答しない・待ち受けていないを返せるようにする
-- [ ] 1.2 タグと Message-ID から slot・アプリ・種類・ジョブを求めるテストと実装（知らないタグは null）
-- [ ] 1.3 MIME の読み取り（base64・quoted-printable・8bit・multipart・text が無い）のテストと実装
-- [ ] 1.4 GET /api/mail/messages・GET /api/mail/messages/{id} のテスト（新しい順・GET だけ・既読の API を呼ばない・ID の形・404・503 MAILPIT_UNREACHABLE・2 秒以内の MAILPIT_TIMEOUT・502・ログに宛先が出ない）と実装
+- [x] 1.1 試験の中で立てる偽の Mailpit（JDK の HttpServer）で、一覧・raw・500・応答しない・待ち受けていないを返せるようにする
+- [x] 1.2 タグと Message-ID から slot・アプリ・種類・ジョブを求めるテストと実装（知らないタグは null）
+- [x] 1.3 MIME の読み取り（base64・quoted-printable・8bit・multipart・text が無い）のテストと実装
+- [x] 1.4 GET /api/mail/messages・GET /api/mail/messages/{id} のテスト（新しい順・GET だけ・既読の API を呼ばない・ID の形・404・503 MAILPIT_UNREACHABLE・2 秒以内の MAILPIT_TIMEOUT・502・ログに宛先が出ない）と実装
 
 ## 2. スロットの API（dashboard-slots）
 
-- [ ] 2.1 GET /api/slots に Mailpit の 1025・8025 の待ち受けを足すテストと実装
-- [ ] 2.2 DB の実体のパス（シンボリックリンク・ファイルが無い）を返すテストと実装
+- [x] 2.1 GET /api/slots に Mailpit の 1025・8025 の待ち受けを足すテストと実装
+- [x] 2.2 DB の実体のパス（シンボリックリンク・ファイルが無い）を返すテストと実装
 
 ## 3. 画面（dashboard-screens）
 

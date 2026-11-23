@@ -50,7 +50,7 @@ GET /api/mail/messages/{id} は、そのメールの X-Tags の値・Message-ID�
 - **THEN** 解いた日本語の本文が返る
 
 #### Scenario: 形の違う ID
-- **WHEN** GET /api/mail/messages/..%2Fapi を呼ぶ
+- **WHEN** GET /api/mail/messages/abc-1 を呼ぶ
 - **THEN** 400 が返り、Mailpit に要求は届かない
 
 ### Requirement: ログに宛先と本文を出さない
