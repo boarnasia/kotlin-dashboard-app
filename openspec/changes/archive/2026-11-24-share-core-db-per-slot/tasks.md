@@ -12,5 +12,7 @@
 
 ## 3. 確かめる
 
-- [ ] 3.1 `./gradlew test` が通る
-- [ ] 3.2 `openspec validate --all --strict` が通る
+- [x] 3.1 `./gradlew test` が通る
+- [x] 3.2 `openspec validate --all --strict` が通る
+
+2026-11-24 の確かめ: `./gradlew test` で dashboard-api の 74 件が通り（失敗 0）、`openspec validate --all --strict` が 11 件とも通った。空白を含む `~/` のパスを引用符なしで `.env` に書くと、ホームから始まる絶対パスに解決されることを `DotEnvTest` で確かめた。api と web は起動していない。
