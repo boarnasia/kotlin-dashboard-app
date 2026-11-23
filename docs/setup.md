@@ -41,9 +41,11 @@ for r in core cli mypage admin dashboard; do gh repo clone "boarnasia/kotlin-$r-
 
 Caddy は内部 CA で https の証明書を作ります。CA の置き場所が無いと Caddy は起動しないので（新しい CA を黙って作らないように）、先に空の場所を作ります。Docker Desktop を起動しておきます。
 
+このコマンドは既存の CA を消しません。以前の CA が `/Library/Application Support/kotlin-caddy` にある場合は、先に [README の CA 移行手順](../README.md#初めて使うとき1-回だけ)でコピーしてください。compose は dashboard の主の worktree で実行します。
+
 ```sh
 cd kotlin-dashboard-app
-mkdir -m 700 "$HOME/Library/Application Support/kotlin-caddy"
+mkdir -p -m 700 "$HOME/Library/Application Support/kotlin-caddy"
 docker compose -f ops/compose.yaml up -d
 docker compose -f ops/compose.yaml ps        # caddy と mailpit が running になる
 ```
@@ -72,7 +74,7 @@ core.db は、同じ slot の mypage・admin・dashboard・CLI が共有する 1
 ```sh
 cd kotlin-cli-app
 ./gradlew :apps:cli:installDist
-cp .env.example .env
+cp -n .env.example .env
 mkdir -p "$HOME/Library/Application Support/kotlin-sample/slot1"
 apps/cli/build/install/core-cli/bin/core-cli db migrate
 apps/cli/build/install/core-cli/bin/core-cli seed all
@@ -80,14 +82,14 @@ apps/cli/build/install/core-cli/bin/core-cli db status
 cd ..
 ```
 
-CLI はカレントディレクトリの `.env` を読むので、`kotlin-cli-app` の中で実行します。`seed all` は、データがすでにあれば何も入れずに終了コード 4 で終わります。
+`cp -n` は既存の `.env` を上書きしません。既存の設定がある場合は、実行前に `CORE_DB_PATH` が slot 1 の共有 DB を指すことを確認してください。環境変数の `CORE_DB_PATH` がある場合は、そちらが優先されます。CLI はカレントディレクトリの `.env` を読むので、`kotlin-cli-app` の中で実行します。`seed all` は、データがすでにあれば何も入れずに終了コード 4 で終わります。
 
 ### 5. 3 つのアプリの `.env` を作る
 
-`.env.example` は slot 1 の共有の core.db を指しているので、写すだけで動きます。mypage と admin は、アプリごとの DB（mypage.db・admin.db）を `var/` に置きます。
+初回は `.env.example` を写すと slot 1 の共有の core.db を指します。`cp -n` は既存の `.env` を上書きしません。既存環境では `LOCAL_SLOT=1` と `CORE_DB_PATH` が slot 1 を指すことを確認してください（CLI は `CORE_DB_PATH` のみ）。mypage と admin は、アプリごとの DB（mypage.db・admin.db）を `var/` に置きます。
 
 ```sh
-for r in mypage admin dashboard; do cp "kotlin-$r-app/.env.example" "kotlin-$r-app/.env"; done
+for r in mypage admin dashboard; do cp -n "kotlin-$r-app/.env.example" "kotlin-$r-app/.env"; done
 mkdir -p kotlin-mypage-app/var kotlin-admin-app/var
 ```
 
@@ -116,7 +118,7 @@ mkdir -p kotlin-mypage-app/var kotlin-admin-app/var
 | dashboard | https://local1.kotlin-dashboard.yamashita109.com/ |
 | Mailpit（届いたメール） | https://mail.kotlin-dashboard.yamashita109.com/ |
 
-Caddy を通さずに、`http://127.0.0.1:5101/`（mypage）・`http://127.0.0.1:5201/`（admin）・`http://127.0.0.1:5301/`（dashboard）・`http://127.0.0.1:8025/`（Mailpit）でも開けます。
+通常は Cookie に Secure を付ける設定のため、上の https の URL を使ってください。直接の http ではブラウザによってログインできない場合があります。Caddy を通さずに、`http://127.0.0.1:5101/`（mypage）・`http://127.0.0.1:5201/`（admin）・`http://127.0.0.1:5301/`（dashboard）・`http://127.0.0.1:8025/`（Mailpit）でも開けます。
 
 seed のアカウント（全て架空。パスワードはデモ用の値で、ほかでは使いません）:
 
@@ -146,33 +148,40 @@ core のリポジトリを更新したら（`git pull`）、`kotlin-cli-app` で
 
 git の worktree ごとに別の slot（2〜5）で立ち上げられます。ポートは mypage が 810N・510N、admin が 820N・520N、dashboard が 830N・530N、ホスト名は `local{N}.kotlin-{アプリ}.yamashita109.com` になり、Caddy と hosts はすでに 5 つの slot の分を持っています。
 
-1. worktree を、並べたフォルダの直下に作る。Gradle の `includeBuild("../kotlin-core-app")` と `.env.example` の `../kotlin-cli-app` は相対パスなので、リポジトリと同じ階層に置く（例では名前の後ろに `-slot2` を付ける）
+以下は「並べたフォルダ」で実行します。core と CLI は主のリポジトリを共有し、3 アプリの worktree をその隣に作ります。既存の slot 1 の `.env` は書き換えません。`portfolio-slot2` ブランチと `*-slot2` ディレクトリが無い初回の例です。
+
+1. 3 アプリの worktree を同じ階層に作り、slot 2 の `.env` を用意する
 
    ```sh
-   git -C kotlin-mypage-app worktree add ../kotlin-mypage-app-slot2
+   for r in mypage admin dashboard; do
+     git -C "kotlin-$r-app" worktree add -b portfolio-slot2 "../kotlin-$r-app-slot2" HEAD || break
+     cp -n "kotlin-$r-app-slot2/.env.example" "kotlin-$r-app-slot2/.env"
+     sed -i '' -e 's/^LOCAL_SLOT=.*/LOCAL_SLOT=2/' -e 's|kotlin-sample/slot1/|kotlin-sample/slot2/|' "kotlin-$r-app-slot2/.env"
+   done
+   mkdir -p kotlin-mypage-app-slot2/var kotlin-admin-app-slot2/var
    ```
 
-2. その worktree の `.env` を作り、`LOCAL_SLOT` と `CORE_DB_PATH` の slot の番号を同じにする。同じ slot で使う全てのリポジトリ（mypage・admin・dashboard と、CLI の 4 つ）でそろえる
+   `../kotlin-core-app`（Gradle）と `../kotlin-cli-app`（dashboard の CLI・seed）の相対パスが、主のリポジトリを指す配置です。`kotlin-mypage-app-wt/slot2` のようにもう 1 段深く作ると、このままでは参照できません。現状の dashboard の「作るコマンドをコピー」はその深い配置を生成し、`CORE_DB_PATH` も slot 1 のままなので、ここでは上の手順を使います。
+
+2. CLI を slot 2 の DB に向けて、マイグレーションと seed を実行する
 
    ```sh
-   cp kotlin-mypage-app-slot2/.env.example kotlin-mypage-app-slot2/.env
-   sed -i '' -e 's/^LOCAL_SLOT=.*/LOCAL_SLOT=2/' -e 's|kotlin-sample/slot1/|kotlin-sample/slot2/|' kotlin-mypage-app-slot2/.env
-   mkdir -p kotlin-mypage-app-slot2/var
+   (
+     cd kotlin-cli-app || exit
+     export LOCAL_SLOT=2
+     export CORE_DB_PATH="$HOME/Library/Application Support/kotlin-sample/slot2/core.db"
+     mkdir -p "$(dirname "$CORE_DB_PATH")"
+     apps/cli/build/install/core-cli/bin/core-cli db migrate &&
+       apps/cli/build/install/core-cli/bin/core-cli seed all
+   )
    ```
 
-3. slot 2 の core.db を作る。CLI の `.env` を slot 2 に向けるか、`CORE_DB_PATH` を渡して実行する
+   CLI 自体は `LOCAL_SLOT` を使いません。CLI の対象は `CORE_DB_PATH` でそろえます。このサブシェル内だけ環境変数を上書きするので、CLI の `.env` と呼び出し元の端末は slot 1 のままです。後から slot 2 に CLI を実行するときも同じ `CORE_DB_PATH` を渡してください。
 
-   ```sh
-   cd kotlin-cli-app
-   D="$HOME/Library/Application Support/kotlin-sample/slot2"
-   mkdir -p "$D"
-   CORE_DB_PATH="$D/core.db" apps/cli/build/install/core-cli/bin/core-cli db migrate
-   CORE_DB_PATH="$D/core.db" apps/cli/build/install/core-cli/bin/core-cli seed all
-   cd ..
-   ```
+3. 手順 6 のディレクトリ名を `kotlin-{アプリ}-app-slot2` に置き換え、6 つの端末で api と web を起動する。新しい worktree の web では最初に `npm install` を実行する。Caddy と Mailpit は主の dashboard の compose を共用するので、worktree 側では起動しない
+4. dashboard のスロットの画面で確かめる。slot 2 の行に 3 アプリの worktree が並び、slot の見出しに「core.db 共有」と出ること、DB の画面でパスが `slot2/core.db` であることを確かめる。全アプリが誤って slot 1 を指す場合も「共有」と表示されるので、共有の表示だけでは判断しない。違っていれば `.env` の `CORE_DB_PATH` をそろえて api を起動し直す
 
-4. worktree で api と web を起動する（手順の 6 と同じコマンド）
-5. dashboard のスロットの画面で確かめる。slot の行にその worktree が並び、slot の見出しに「core.db 共有」と出れば、同じ slot のアプリが 1 つの core.db を見ている。分かれていれば警告が出るので、DB の画面で、直す `CORE_DB_PATH=…` の行をコピーして `.env` に書き、api を起動し直す
+プロセスの環境変数は `.env` より優先されます。起動用の端末で別の `LOCAL_SLOT`・`CORE_DB_PATH` を export していないことも確かめてください。dashboard は他の worktree の `.env` を読むため、プロセスだけの上書きは一覧に反映できません。
 
 `LOCAL_SLOT` は 1〜5 の 1 文字だけです。それ以外の値では、api も web も理由を出して起動しません。
 

@@ -88,7 +88,7 @@ flowchart LR
 - **業務と同じトランザクションでジョブを積む**: db-scheduler の登録を、業務の `BEGIN IMMEDIATE` の接続に乗せる。業務が取り消されればジョブも消え、確定すればジョブも残る
 - **二重送信の扱い**: 「送ってから記録する」順にし（記録してから送ると、落ちたときにメールが失われるため）、それでも 2 通になりうる場合を README に書き出した。2 通は同じ Message-ID なので、dashboard のメールの画面で「同じ送信 ×2」と分かる（[二重送信の防ぎ方](https://github.com/boarnasia/kotlin-core-app#メールlibcoremail)）
 - **注文の確定の二重送信**: カートの版と合計が合うときだけ確定し、会員ごとに 1 度に 1 つ。同じ版の再送には先の注文を返すので、連打や別のタブでも注文は 1 つになる（[kotlin-mypage-app の README](https://github.com/boarnasia/kotlin-mypage-app#決めごと)）
-- **slot ごとの環境**: `.env` の `LOCAL_SLOT` でポート・ホスト名・core.db が決まり、worktree ごとに 5 つまで並べて動かせる。dashboard が slot ごとに、起動しているかと core.db を共有しているかを確かめる
+- **slot ごとの環境**: `.env` の `LOCAL_SLOT` でポート・ホスト名を決め、`CORE_DB_PATH` の slot の番号もそろえることで、worktree ごとに 5 つまで並べて動かせる。dashboard が slot ごとに、起動しているかと core.db を共有しているかを確かめる
 - **OpenSpec で提案から archive まで残した開発の記録**: 各リポジトリの `openspec/changes/archive/` に、変更ごとの提案（なぜ）・設計（代わりの案と理由）・タスク（確かめの結果）がある
 
 ---
@@ -115,7 +115,7 @@ dashboard は lib/core に依存せず、[kotlin-cli-app](https://github.com/boa
 ## 動かす
 
 ```sh
-cp .env.example .env     # worktree ごとに LOCAL_SLOT と、CORE_DB_PATH の slot{N} を同じ番号に変える
+cp -n .env.example .env  # 既存の .env は上書きしない。worktree ごとに LOCAL_SLOT と、CORE_DB_PATH の slot{N} を同じ番号に変える
 mkdir -p "$HOME/Library/Application Support/kotlin-sample/slot1"   # 共有の core.db のディレクトリ（slot 1）
 
 # 端末 1: api
@@ -162,7 +162,7 @@ core.db は、同じ slot の mypage・admin・dashboard・CLI が共有する 1
 | CLI | 対象の core.db を DB の一覧から選び、決めたコマンドだけをボタンで実行する。作り直して seed を入れる（`db reset --yes` → `seed all`、確認あり）・`db migrate`・`db status`・`db reset --yes`（確認あり）・`seed all`・会員・商品・注文・お知らせの一覧・公開中のお知らせ・在庫の履歴。一覧は seed の dashboard 用の管理者 `S-000006` で読む。同じファイルを指す core.db は 1 つの対象にまとめ、それを開いている mypage・admin の api が起動中なら全て警告に出す（止めはしない） |
 | メール | dashboard-api が Mailpit を読むだけで中継し、届いたメールを新しい順に出す。slot・アプリで絞る（件数つき）、件名・宛先・注文番号で絞る（`/`）、`↑↓` で移る。同じ Message-ID のメールには「同じ送信 ×N」。選んだメールの差出人・宛先・Message-ID・X-Tags・ジョブ（種類と対象の公開 ID）・本文（text）。ジョブのキー（内部 ID）はメールに無いので出さない。Mailpit が止まっていれば理由と起動のコマンドのコピーを出す。消す・送る・既読にする、はしない |
 | アカウント | seed の定義ファイルから、番号・メールアドレス・パスワード・権限・状態を出す。値を押すとコピーし、選んだ slot のログインの URL を開ける |
-| デモの手順 | `docs/kotlin-demo.md`（CLI を端末で一通り試す手順。作者が別に管理するメモの写しで、元が変わったら写し直す） |
+| デモの手順 | `docs/kotlin-demo.md`（CLI を端末で一通り試す手順。CLI の仕様を変えたら手順を確かめ直す） |
 
 管理者の一覧（`staff list`）は `staff:admin` が要り `S-000006` では読めないので、CLI の画面には無い。管理者は DB の画面とアカウントの画面で見る。
 
@@ -221,7 +221,7 @@ Kotlin 試作の 3 つのアプリを、ポートではなくホスト名で分�
    }
    ```
 
-   前の CA が無い（初めての Mac）ときは、`mkdir -m 700 "$D"` で空の場所を作り、`up -d` の後に、Caddy が作った CA をキーチェーンに入れる:
+   前の CA が無い（初めての Mac）ときは、`mkdir -p -m 700 "$D"` で空の場所を作り、`up -d` の後に、Caddy が作った CA をキーチェーンに入れる:
 
    ```sh
    sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain \

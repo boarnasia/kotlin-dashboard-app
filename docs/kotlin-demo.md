@@ -5,7 +5,7 @@
 - 用途: CLI を端末で一通り試す。dashboard の「デモの手順」の画面にも、この文書をそのまま出す
 - データはすべて架空。パスワードはデモ用の値で、ほかでは使わない
 
-CLI の仕様は各リポジトリの `openspec/specs/`、`--json` の形は kotlin-cli-app の `docs/json-contract.md` を正とする。CLI を変えたら、ここの手順を動かして確かめ直し、更新日と対象の commit を書き換える。
+CLI の仕様は各リポジトリの `openspec/specs/`、`--json` の形は [kotlin-cli-app の JSON 契約](https://github.com/boarnasia/kotlin-cli-app/blob/main/docs/json-contract.md) を正とする。CLI を変えたら、ここの手順を動かして確かめ直し、更新日と対象の commit を書き換える。
 
 ## アプリの URL（slot 1）
 
@@ -15,7 +15,7 @@ CLI の仕様は各リポジトリの `openspec/specs/`、`--json` の形は kot
 | admin | https://local1.kotlin-admin.yamashita109.com/ | http://127.0.0.1:5201/ |
 | dashboard | https://local1.kotlin-dashboard.yamashita109.com/ | http://127.0.0.1:5301/ |
 
-Caddy（と Mailpit）は kotlin-dashboard-app の主の worktree の根で `docker compose -f ops/compose.yaml up -d` で起動する（Docker Desktop・CA・hosts の準備は kotlin-dashboard-app の `docs/setup.md`。hosts は `sudo ops/hosts.sh`）。slot 2〜5 は `local{N}`、ポートは mypage 510N・admin 520N・dashboard 530N。
+Caddy（と Mailpit）は kotlin-dashboard-app の主の worktree の根で `docker compose -f ops/compose.yaml up -d` で起動する（Docker Desktop・CA・hosts の準備は [環境の作り方](setup.md)。hosts は `sudo ops/hosts.sh`）。slot 2〜5 は `local{N}`、ポートは mypage 510N・admin 520N・dashboard 530N。
 
 ## 準備
 
@@ -28,6 +28,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk
 mkdir -p ~/core-demo && cp -R apps/cli/build/install/core-cli ~/core-demo/
 cd ~/core-demo
 printf 'CORE_APP_ID=3\nCORE_DB_PATH=./core.db\n' > .env
+unset CORE_DB_PATH CORE_APP_ID  # .env より優先される既存の環境変数を、このデモ用の端末で外す
 alias c=./core-cli/bin/core-cli
 
 # データを入れる
