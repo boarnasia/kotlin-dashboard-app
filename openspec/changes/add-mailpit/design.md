@@ -2,169 +2,282 @@
 
 ## Context
 
-- 依頼は Asana「Kotlin sample プロジェクト」の 003.01（`/tmp/kotlin-host/mailpit-003-01.md`、2026-11-23）。送り先を Mailpit にすることは上原が決めた。003.02 でメールを足し、003.03 で dashboard に組み込む
-- ADR 0007: アプリごとに 5 つの slot、ポートは api `8{アプリ}0N`・web `5{アプリ}0N`（mypage 1・admin 2・dashboard 3）。Caddy は dashboard の `ops/Caddyfile` が持ち、`127.0.0.1` だけで待ち受け、`tls internal` で https にする。`var/` は worktree ごとに別
-- Mailpit はこの Mac に入っていない（`which mailpit` で見つからない、2026-11-23）。そのため `mailpit --help` は見られず、引数・API は公式のドキュメント（https://mailpit.axllent.org/docs/ の install・runtime-options・email-storage・smtp・tagging・proxy・api-v1・install/sendmail）と、GitHub の swagger.json（`server/ui/api/v1/swagger.json`）で確かめた（2026-11-23）。最新の版は v1.34.0（2026-11-17）
-- ドキュメントで確かめた Mailpit の既定:
-  - Web の画面と API は `--listen`（既定 `0.0.0.0:8025`）、SMTP は `--smtp`（既定 `0.0.0.0:1025`）。**どちらも既定は全てのアドレスで待ち受ける**
-  - POP3 は `--pop3-auth-file`（か環境変数の資格情報）が無ければ動かない
-  - SMTP は既定で認証も暗号化も無し。認証を使うときは、既定では TLS と組で設定しなければならない（`--smtp-auth-allow-insecure` で平文も許せる）
-  - 保存は SQLite。`--database` を省くと一時ファイルに置き、終わると消える（メモリだけの保存は無い）。`--database` を指せば、起動し直しても残る。`--max`（既定 500、0 で無制限）を超えた古いものから消す。`--max-age` もある
-  - 外への通信: 新しい版の確かめ（GitHub。`--disable-version-check` で止まる）、SMTP の接続元の逆引き（`--smtp-disable-rdns` で止まる）、画面での Link check・HTML check・Screenshot（使ったときだけ）、メールの中の外の CSS とフォント（`--block-remote-css-and-fonts` で止まる。画像と外へのリンクは止まらない）。relay・forward・webhook・SpamAssassin・Rspamd は設定しなければ動かない
-  - タグ: `X-Tags` ヘッダー（カンマ区切り）と、宛先・送り元の plus addressing（`name+tag@domain`）で付く。どちらも既定で有効。`--tags-disable plus-addresses,x-tags` で止められる。タグに使える文字は英数字・`-`・`.`・空白・`_`・`@`、1〜100 文字
-  - 画面は WebSocket（`/api/events`）で新着を受ける。v1.29.0 からは `Origin` が接続先のホスト名と合わない要求を断るので、逆プロキシは `Host` をそのまま渡す必要がある。Caddy の例は `reverse_proxy` だけ（WebSocket は Caddy が設定なしで中継する）
-  - `--allowed-hosts`（v1.31.1 から）: 未設定なら全ての `Host` を受ける
-  - API: `GET /api/v1/messages`（`start`・`limit`）、`GET /api/v1/search?query=…`（`tag:`・`from:`・`to:`・`subject:` など）、`GET /api/v1/message/{ID}`、`DELETE /api/v1/messages`（`IDs` を省くと全て消す）、`POST /api/v1/send`（JSON。`From`・`To`・`Subject`・`Text`・`HTML`・`Tags`・`Headers` など）、`GET /api/v1/info`
-  - `mailpit sendmail [flags] [recipients] < message`。`-S` は SMTP の宛先（既定 `localhost:1025`）、`-f` は envelope の送り元
-- `.gitignore` に `/var/`・`*.db`・`*.db-wal`・`*.db-shm` がある
+- 依頼は Asana「Kotlin sample プロジェクト」の 003.01（`/tmp/kotlin-host/mailpit-003-01.md`）。送り先を Mailpit にすることは上原が決めた。003.02 でメールを足し、003.03 で dashboard に組み込む
+- 経緯: 最初の版（2026-11-23 承認、`/tmp/kotlin-host/approve-mailpit.md`）は、brew の Mailpit と `sudo caddy run` を端末で手で起動する形だった。Caddyfile と README まで実装した（c393ccd）。上原は手順のとおり、brew の mailpit・hosts の 1 行・Caddy の再起動・Mailpit の起動を手で済ませた。その後、上原が compose と hosts のスクリプトに広げると決めた（`/tmp/kotlin-host/compose-hosts.md`、同じ日）
+- ADR 0007: アプリごとに 5 つの slot、ポートは api `8{アプリ}0N`・web `5{アプリ}0N`（mypage 1・admin 2・dashboard 3）。Caddy は dashboard の `ops/Caddyfile` が持ち、`127.0.0.1` だけで待ち受け、`tls internal` で https にする。アプリは Mac の `127.0.0.1` だけで待ち受ける
+- 手元の状態（2026-11-23、読むだけで確かめた）:
+  - Docker Desktop 4.98.0、`docker compose` v5.6.1。Docker Desktop は止まっている
+  - `/etc/hosts` の 16〜31 行に、Kotlin 試作の 16 行が区間の印なしで並ぶ（15 個の slot と `mail.kotlin-dashboard.yamashita109.com`）
+  - `/Library/Application Support/kotlin-caddy` は root の持ち物で `drwx--x--x`。`pki/authorities/local` の中は一般のユーザーでは一覧できない（鍵は 0600。root.crt だけ README の手順で `a+r`）
+- 公式のドキュメントで確かめたこと（2026-11-23）:
+  - **Docker Desktop**（docs.docker.com）
+    - `host.docker.internal` は「ホストの内部の IP アドレスに解決される」名前で、「ホストで動くサービスに繋ぐ」ために使う。Docker Desktop では設定なしで引ける（`extra_hosts: host-gateway` が要るとは書かれていない）。**Mac の `127.0.0.1` だけで待ち受けるサービスに届くかは、ドキュメントに書かれていない**。tasks の最初に試す
+    - ポートの公開は Docker Desktop の backend のプロセス（`com.docker.backend`）が Mac の側で待ち受ける。`-p 127.0.0.1:…` で公開のアドレスを絞れる
+    - 4.97 から、1〜1024 のポートを、許可やパスワードなしで直接待ち受ける。既定では loopback のアドレスだけに届く（「Allow privileged port forwarding to external machines」を切ったまま）。4.98.0 は当たる
+    - 共有されるディレクトリの既定は `/Users`・`/Volumes`・`/private`・`/tmp`・`/var/folders`。`/Library` は入っていない。bind mount したディレクトリは「元の権限を保つ」。コンテナの root は Mac の root ではない
+    - compose の既定の project 名は、compose のファイルのあるディレクトリの名前。top-level の `name:` で決められる（`-p` と `COMPOSE_PROJECT_NAME` が優先）
+  - **Caddy**（caddyserver.com・Docker Hub の `caddy`）
+    - 公式のイメージの `2.11.9-alpine` がある（手元の brew の Caddy と同じ v2.11.9）。Caddyfile は `/etc/caddy/Caddyfile`、データは `/data`（内部 CA のルート証明書は `/data/caddy/pki/authorities/local/root.crt`）、`/config` も残す
+    - Caddyfile の書き換えは `docker compose exec -w /etc/caddy caddy caddy reload` で読み直す。ディレクトリごと mount する例になっている
+    - `default_bind` を省くと全てのアドレスで待ち受ける。`skip_install_trust` は CA をシステムの信頼の一覧に入れようとしない
+    - `reverse_proxy` は `Host` を含む届いたヘッダーをそのまま渡す（`X-Forwarded-*` の 3 つを除く）。v2.11.0 から、`Host` を書き換えるのは `https://` の中継先のときだけ
+    - Caddy は HTTP/3 を既定で有効にする（UDP の 443 を公開するときの例がある）
+    - 内部 CA をコンテナの外の Mac で信頼させる例: `docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt …` と `sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain …`
+  - **Mailpit**（mailpit.axllent.org・Docker Hub の `axllent/mailpit`）
+    - 公式のイメージは `axllent/mailpit`。`v1.34.0` のタグがある。引数は `MP_*` の環境変数でも渡せる。ドキュメントの compose の例は `/data` を mount し、`MP_DATABASE: /data/mailpit.db`
+    - 既定の待ち受けは Web `0.0.0.0:8025`（`MP_UI_BIND_ADDR`）、SMTP `0.0.0.0:1025`（`MP_SMTP_BIND_ADDR`）。POP3 は資格情報が無ければ動かない
+    - SMTP は既定で認証も暗号化も無し
+    - 保存は SQLite。`MP_DATABASE` を指せば起動し直しても残る。`MP_MAX_MESSAGES`（既定 500）を超えた古いものから消す
+    - 外への通信: 版の確かめ（`MP_DISABLE_VERSION_CHECK`）、SMTP の接続元の逆引き（`MP_SMTP_DISABLE_RDNS`）、メールの中の外の CSS とフォント（`MP_BLOCK_REMOTE_CSS_AND_FONTS`）、画面で押したときの Link check・HTML check・Screenshot。relay・forward・webhook・SpamAssassin・Rspamd は設定しなければ動かない
+    - タグは `X-Tags`（カンマ区切り）と plus addressing で付く。`MP_TAGS_DISABLE=plus-addresses` で plus addressing を止められる。タグの文字は英数字・`-`・`.`・空白・`_`・`@`
+    - `MP_ALLOWED_HOSTS`（v1.31.1 から）: カンマ区切りの `Host` の一覧。一覧の外は API と WebSocket で 403。`localhost`・`127.0.0.1`・`::1` と IP アドレスの `Host` は常に許す
+    - 画面は WebSocket（`/api/events`）で新着を受ける。v1.29.0 から、`Origin` が接続先のホスト名と合わない要求を断るので、逆プロキシは `Host` をそのまま渡す
+    - API: `GET /api/v1/messages`・`GET /api/v1/search?query=…`・`DELETE /api/v1/messages`・`POST /api/v1/send`。`mailpit sendmail -S {宛先} -f {送り元}` もある
+- **まだ確かめていないこと**（実装の最初に試す）: `host.docker.internal` から Mac の `127.0.0.1` だけの待ち受けに届くか。コンテナから `/Library/Application Support/kotlin-caddy` の root の 0600 の鍵を読めるか。compose の bind mount の相対パスが compose のファイルのディレクトリから解かれるか（`docker compose config` で確かめる）
 
 ## Goals / Non-Goals
 
 **Goals:**
 
-- どの worktree・どの slot のアプリも、同じ宛先（`127.0.0.1:1025`）に送れば Mailpit に届き、どのアプリのどの slot から来たかを画面と API で見分けられる
-- Mailpit がこの Mac の外から届かず、外へも通信しない
-- 003.03 で dashboard が Mailpit の API を 1 か所だけ見ればよい形にする
+- `docker compose -f ops/compose.yaml up -d` の 1 つで、Caddy と Mailpit が起動し、3 アプリ × 5 slot と Mailpit の画面が今と同じ https のホスト名で開ける
+- Mac の外から届かず、外へも通信しない（公開は `127.0.0.1` だけ）
+- `/etc/hosts` を、`ops/Caddyfile` と同じホスト名の一覧に、`sudo ops/hosts.sh` の 1 回でそろえられる。合っているかは sudo なしで確かめられる
+- キーチェーンに入れた今の CA を使い続ける
 
 **Non-Goals:**
 
-- アプリの送信の実装・メールの文面（003.02）
-- dashboard の画面・API への組み込み（003.03）。スロットの画面で Mailpit の待ち受けを確かめることも 003.03 で決める
-- dashboard からの Mailpit の起動と停止（ADR 0007 の決めごとと同じく、しない）
+- アプリ（api・web）をコンテナで動かすこと。アプリは今のまま Mac の上で、`127.0.0.1` だけで待ち受ける
+- アプリの送信の実装（003.02）、dashboard への Mailpit の組み込み（003.03）
+- dashboard の画面からのコンテナの起動と停止（ADR 0007 の決めごとと同じく、しない）
 - 外への中継（relay・forward）
+- Docker Desktop 以外（colima・OrbStack など）での動き
 
 ## Decisions
 
-### 1. slot との関係: 1 つの Mailpit を共有する（推奨）
+### 1. compose（`ops/compose.yaml`）
 
-| | A. slot ごとに 1 つずつ | B. 1 つを共有（推奨） |
-|---|---|---|
-| ポート | 新しい帯が要る。例: アプリの番号 9 を当て、SMTP `190N`・Web `890N`（`8{アプリ}0N`・`5{アプリ}0N` と重ならない） | `1025`・`8025` の 2 つだけ（Mailpit の既定。ADR 0007 の帯と重ならない） |
-| 起動の手間 | 使う slot の数だけ起動する。slot を変えるたびに、どれを起動したかを気にする | 1 回起動すれば、全ての slot とアプリが使える |
-| hosts と Caddy | 5 つのホスト名と 5 行 | 1 つのホスト名と 1 行 |
-| dashboard（003.03）からの見え方 | slot ごとに別の API を呼んで並べる。止まっている slot の扱いが要る | 1 つの API を `tag:slot-N` で絞る。全ての slot を並べて見るのも 1 回の呼び出し |
-| データの分かれ方 | DB が slot ごとに分かれる。消すときも slot ごと | 1 つの DB に混ざる。分けるのはタグ。消すときは `DELETE /api/v1/search?query=tag:slot-2` のように絞る |
-| 見分けの誤り | 起こらない（ポートで分かれる） | 送る側がタグを付け忘れると、どこからか分からない（下の決まりで防ぐ） |
+```yaml
+# Kotlin 試作の手元の入口（Caddy）とメール（Mailpit）。dashboard の主の worktree の根で docker compose -f ops/compose.yaml up -d
+# どの worktree から起動しても同じコンテナを指すように、project 名を固定する
+name: kotlin-local
 
-推奨は B。試作の手元の環境で、メールは確かめのためにだけ見る。起動の手間と hosts・Caddy の行が少なく、003.03 でも 1 か所を見ればよい。データが混ざる点は、タグで十分に分けられる。
+services:
+  caddy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:80:80"
+      - "127.0.0.1:443:443"
+    volumes:
+      - ./:/etc/caddy:ro
+      - caddy-ca:/data/caddy
+      - caddy-config:/config
+    depends_on:
+      - mailpit
 
-**見分け方**: 送る側（アプリ）は、全てのメールに `X-Tags: {アプリ}, slot-{N}` を付ける（例: `X-Tags: mypage, slot-1`）。アプリは `mypage`・`admin`・`dashboard`、N は `LOCAL_SLOT`。`.env` で別に受け取らず、アプリが自分の名前と `LOCAL_SLOT` から作る（slot とずれないように）。検索は `tag:mypage tag:slot-1`。
+  mailpit:
+    image: axllent/mailpit:v1.34.0
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+    volumes:
+      - ../var/mailpit:/data
+    environment:
+      MP_UI_BIND_ADDR: 0.0.0.0:8025
+      MP_SMTP_BIND_ADDR: 0.0.0.0:1025
+      MP_DATABASE: /data/mailpit.db
+      MP_MAX_MESSAGES: 500
+      MP_LABEL: kotlin-local
+      MP_ALLOWED_HOSTS: mail.kotlin-dashboard.yamashita109.com
+      MP_TAGS_DISABLE: plus-addresses
+      MP_DISABLE_VERSION_CHECK: "true"
+      MP_SMTP_DISABLE_RDNS: "true"
+      MP_BLOCK_REMOTE_CSS_AND_FONTS: "true"
 
-- 代わりに考えたもの: 送り元のアドレス（`no-reply+mypage+slot-1@example.com` の plus addressing でもタグになる）。送り元を見る人に slot が見えてしまい、文面の確かめの邪魔になる。また、宛先の plus addressing（試しの会員のアドレスに `+` が入る）でも意図しないタグが付く。そこで `--tags-disable plus-addresses` で plus addressing のタグを止め、タグは `X-Tags` だけから付くようにする
-- 代わりに考えたもの: 独自のヘッダー（`X-Kotlin-Slot` など）と `--tags-config` のフィルター。フィルターはヘッダーにも当たるが、決まりが 2 か所（アプリと Mailpit の設定）に分かれる。`X-Tags` なら送る側だけで決まる
-- `--label kotlin-local` を付け、画面に共有の Mailpit であることを出す
+volumes:
+  caddy-config:
+  # caddy-ca は 3 の CA の案で決まる（bind mount にする）
+```
 
-### 2. 待ち受け・認証・TLS
+- **版の固定**: `caddy:2.11.9-alpine`・`axllent/mailpit:v1.34.0`（どちらも公式のイメージで、Docker Hub にタグがあることを確かめた）。上げるときは、この行を直す。代わりに考えたもの: digest（`@sha256:…`）まで固定する（同じタグの作り直しまで防げるが、読んで版がわからない。試作なのでタグにする）
+- **公開は `127.0.0.1` だけ**: ポートは全て `127.0.0.1:` を付けて公開する。コンテナの中では全てのアドレスで待ち受ける（そうしないと、公開したポートからコンテナに届かない）。Mac の外から届かないことは、公開のアドレスで守る。Docker Desktop 4.97 からは 1024 未満のポートもパスワードなしで公開でき、既定で loopback だけに届く
+- **Mailpit の待ち受け**: `MP_UI_BIND_ADDR`・`MP_SMTP_BIND_ADDR` を `0.0.0.0` にする（コンテナの中なので）。brew の版の README の 10 個の引数は、全て `MP_*` に移す。`--listen`・`--smtp` の 2 つが `0.0.0.0` になる以外は同じ値
+- **Mailpit の `MP_ALLOWED_HOSTS`**: Caddy 越しの `Host` は `mail.kotlin-dashboard.yamashita109.com`。公開のポートでの直接の接続（`127.0.0.1:8025`・`localhost:8025`）は Mailpit が常に許す。Caddy からの要求の `Host` は Caddy がそのまま渡すので、`mailpit:8025` にはならない
+- **保存**: `../var/mailpit` を `/data` に bind mount する（compose のファイルは `ops/` にあるので、`..` がリポジトリの根）。`var/` は `.gitignore` の `/var/` で git に入らない。`docker compose config` で、絶対パスに解かれた先が主の worktree の `var/mailpit` になることを確かめる
+- **project 名を `kotlin-local` に固定する**: 既定の project 名はディレクトリの名前（`ops`）なので、どの worktree から起動しても同じ名前になるが、意図が読めない。`name:` で明示する。別の worktree から `up` すると、その worktree の `ops/` と `var/mailpit` を mount し直して作り直す。README に、主の worktree の根で起動することを書く
+- **`restart: unless-stopped`**: Docker Desktop を起動し直したら戻る。`docker compose stop`・`down` したものは戻らない
+- **Caddyfile の mount**: `ops/` を `/etc/caddy` に読み取り専用で mount する。Caddy のドキュメントの例と同じく、ディレクトリで mount する（ファイルだけを mount すると、エディタが置き換えたときに古い中身が見えたままになる）。`/etc/caddy` には `compose.yaml`・`hosts.sh` も見えるが、読み取り専用で、秘密は無い
+- **起動・停止・ログ**（README に書く。主の worktree の根で）:
+  - 起動: `docker compose -f ops/compose.yaml up -d`
+  - 状態: `docker compose -f ops/compose.yaml ps`
+  - ログ: `docker compose -f ops/compose.yaml logs -f caddy`（`mailpit` も同じ）
+  - Caddyfile を直した後: `docker compose -f ops/compose.yaml exec -w /etc/caddy caddy caddy reload`
+  - 確かめ: `docker compose -f ops/compose.yaml run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile`
+  - 停止: `docker compose -f ops/compose.yaml stop`（消すときは `down`。保存は `var/mailpit` と CA の bind mount に残る）
 
-- `--listen 127.0.0.1:8025`・`--smtp 127.0.0.1:1025` を必ず付ける。既定は `0.0.0.0` なので、省くと LAN から届く
-- POP3 は資格情報を渡さないので動かない（何も付けない）
-- SMTP の認証と TLS は使わない。理由: 待ち受けは `127.0.0.1` だけで、届くのはこの Mac の中だけ。中身は架空の試しのメールだけ。Mailpit の既定も認証と暗号化なし。アプリの側も、認証と TLS の設定が要らない（`spring.mail` などの既定のまま送れる）
-- `--allowed-hosts mail.kotlin-dashboard.yamashita109.com` を付ける。未設定だと全ての `Host` を受けるので、ブラウザで開いた別のサイトから DNS rebinding で `127.0.0.1:8025` の API を読まれうる（dashboard の api が Host を確かめるのと同じ理由）。ドキュメント（configuration/http の「DNS rebinding mitigation」、2026-11-23 に確認）では、値はカンマ区切りの `Host` の一覧で、ポートの無い項目はどのポートにも当たり、一覧の外の `Host` は API と WebSocket で 403 になる。`localhost`・`127.0.0.1`・`::1` と IP アドレスの `Host` は常に許されるので、直接の接続（`127.0.0.1:8025`）のための項目は要らない。`mailpit --help` での確かめは Mailpit が入ってから行う
+### 2. Caddyfile の見直し
 
-### 3. Caddy
+```caddyfile
+# Kotlin 試作の 3 つのアプリ × 5 つの slot と、共有の Mailpit の入口（ADR 0007）。ops/compose.yaml のコンテナで動く
+{
+	# コンテナの外の Mac のキーチェーンには入れられないので、登録は README の手順で行う
+	skip_install_trust
+	storage file_system /data/caddy
+	# UDP の 443 は公開しないので、HTTP/3 を広告しない
+	servers {
+		protocols h1 h2
+	}
+}
 
-- ホスト名は `mail.kotlin-dashboard.yamashita109.com`（推奨）。Caddy と Mailpit の起動の手順を持つのが dashboard のリポジトリなので、dashboard の名前の下に置く。slot に属さないので `local{N}` は付けない。代わりの案: `local.kotlin-mail.yamashita109.com`（アプリと同じ `kotlin-{名前}` の形にそろう）
-- hosts に足す行: `127.0.0.1 mail.kotlin-dashboard.yamashita109.com`
-- Caddyfile に足すもの:
+(slot) {
+	tls internal
+	handle /api/* {
+		reverse_proxy host.docker.internal:{args[0]}
+	}
+	handle {
+		reverse_proxy host.docker.internal:{args[1]}
+	}
+}
 
-  ```caddyfile
-  # Mailpit（003.01。slot によらず 1 つ）: Web の画面と API 8025
-  mail.kotlin-dashboard.yamashita109.com {
-  	tls internal
-  	reverse_proxy 127.0.0.1:8025
-  }
-  ```
+local1.kotlin-mypage.yamashita109.com {
+	import slot 8101 5101
+}
+# … 15 個（今のまま）
 
-- `reverse_proxy` は `Host` を変えずに渡し、WebSocket の upgrade も設定なしで中継する（Caddy のドキュメント、Mailpit の proxy の頁の Caddy の例も同じ）。Mailpit の `Origin` の確かめは、ブラウザの `Origin`（`https://mail.kotlin-dashboard.yamashita109.com`）と、渡された `Host` が合うので通るはず。実装のときに、画面を開いたまま試しのメールを送り、再読み込みなしで一覧に出ること（`/api/events` が 101 になること）を確かめる
-- `--webroot` は既定の `/` のまま（ホスト名を分けるので、パスの下に置かない）
-- `default_bind 127.0.0.1`・`tls internal` は今の全体の設定がそのまま当たる
-- Mailpit が止まっているときは 502 になる（今の slot と同じ）
+mail.kotlin-dashboard.yamashita109.com {
+	tls internal
+	reverse_proxy mailpit:8025
+}
+```
 
-### 4. データ
+- **`default_bind 127.0.0.1` を外す**: コンテナの中で `127.0.0.1` に限ると、公開したポートから届かない。Mac の外から届かないことは compose の公開のアドレスで守る
+- **空の `http://` の区画を外す**: `default_bind` を http の転送の待ち受けにも当てるためのものだったので、要らなくなる。http から https への転送は Caddy の自動の転送のまま（公開の `127.0.0.1:80` が要る）
+- **中継先**: アプリへは `host.docker.internal:{ポート}`、Mailpit へは `mailpit:8025`（compose の既定のネットワークでサービス名が引ける）。`Host` はどちらも届いたまま渡る（中継先が http なので、v2.11 でも書き換えない）。アプリの Host の確かめ（自分の slot のホスト名）と Mailpit の `MP_ALLOWED_HOSTS` は今のまま通る
+- **`storage file_system /data/caddy`**: 今の固定の場所（`/Library/Application Support/kotlin-caddy`）の代わりに、コンテナの中の場所を明示する。mount する先は 3 の案で決まる
+- **`skip_install_trust`**: 残す（コンテナの中で信頼の一覧に入れても意味が無い）。`admin` は既定（コンテナの中の `localhost:2019`）のまま。`caddy reload` が使う。Mac の 2019 番は公開しない（`caddy trust` は使わなくなる）
+- **HTTP/3**: `servers { protocols h1 h2 }` で止める（推奨）。UDP の 443 を公開しないまま HTTP/3 を広告すると、ブラウザが UDP を試してから戻る。代わりの案: `127.0.0.1:443:443/udp` も公開する。この Caddy の書き方は、実装のときに `caddy adapt` で確かめる
+- **アプリへの中継が届くか**: `host.docker.internal` は「ホストの内部の IP アドレス」に解決されるとあり、Mac の `127.0.0.1` だけの待ち受けに届くかはドキュメントに無い。tasks の最初に、Mac の `127.0.0.1` だけで待ち受ける試しのサーバーに、コンテナから `host.docker.internal` で繋いで確かめる。届かなければ、そこで止めて報告する（7 の「届かないとき」）
 
-- 保存する。`--database ./var/mailpit/mailpit.db`（dashboard の主の worktree の根から起動する）。理由: Mailpit を起動し直しても、003.02 で送ったメールを見直せる。代わりに考えたもの: `--database` を省く（一時ファイルで、止めると消える。毎回まっさらにしたいならこちら）
-- 件数の上限は `--max 500`（Mailpit の既定と同じ。引数に書いて、読めばわかるようにする）。日数の上限（`--max-age`）は付けない
-- 置き場所は `var/mailpit/`。`.gitignore` の `/var/` と `*.db*` で git に入らない。DB の WAL のファイル（`-wal`・`-shm`）も同じディレクトリにできるので、ディレクトリを分ける
-- 主の worktree に固定する理由: `var/` は worktree ごとに別なので、別の worktree から起動すると別の DB になる。共有の Mailpit は 1 つなので、置き場所も 1 つにそろえる
+### 3. Caddy の CA
 
-### 5. 起動と停止
+今の CA（`/Library/Application Support/kotlin-caddy`）は、キーチェーンに `sudo caddy trust` で入れてある。これを使い続ければ、キーチェーンの登録をやり直さずに済み、ブラウザも今のまま開ける。
 
-- 導入: `brew install mailpit`。`brew services start mailpit` は使わない（既定の `0.0.0.0` で待ち受け、この change の引数が付かないため）
-- 起動（端末を 1 つ使う。dashboard の主の worktree の根で）:
+| | A. 今の場所をそのまま mount（第一の案） | B. 1 回だけ一般のユーザーの持ち物の場所に写して mount（A が駄目なときの推奨） | C. 新しい CA を作り、キーチェーンに入れ直す |
+|---|---|---|---|
+| compose の volume | `"/Library/Application Support/kotlin-caddy:/data/caddy"` | `"${HOME}/Library/Application Support/kotlin-caddy:/data/caddy"` | 同じく `${HOME}/…`（中は空から） |
+| キーチェーン | そのまま | そのまま（同じ CA） | `sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain {root.crt}`。古い CA は `security delete-certificate` で外す |
+| sudo | 要らない（見込み） | 写すときに 1 回 | キーチェーンに入れるときに 1 回 |
+| 見込み | **通らない見込み**。`/Library` は Docker Desktop の既定の共有に無く、設定で足す必要がある。足しても、bind mount は元の権限を保ち、鍵（root の 0600）と証明書の保存先（root の 0700）は一般のユーザーでは読み書きできない。Docker Desktop の共有は一般のユーザーの権限で動くので、コンテナの root でも読めない見込み（ドキュメントは「元の権限を保つ」までで、この組み合わせは書いていない） | 通る見込み。`/Users` の下は既定の共有で、一般のユーザーの持ち物 | 通る |
+| ルート証明書のパス | 今のまま | `~/Library/Application Support/kotlin-caddy/pki/authorities/local/root.crt` | 同じ |
+
+- 進め方: tasks で A を先に試す（Docker Desktop の共有に `/Library/Application Support/kotlin-caddy` を足し、`docker compose run --rm caddy ls -l /data/caddy/pki/authorities/local` で鍵が読めるか）。駄目なら B にする。B で写すコマンドの案（上原が実行する）:
 
   ```sh
-  mkdir -p var/mailpit
-  mailpit \
-    --listen 127.0.0.1:8025 \
-    --smtp 127.0.0.1:1025 \
-    --database ./var/mailpit/mailpit.db \
-    --max 500 \
-    --label kotlin-local \
-    --allowed-hosts mail.kotlin-dashboard.yamashita109.com \
-    --tags-disable plus-addresses \
-    --disable-version-check \
-    --smtp-disable-rdns \
-    --block-remote-css-and-fonts
+  D="$HOME/Library/Application Support/kotlin-caddy"
+  sudo cp -Rp "/Library/Application Support/kotlin-caddy" "$D"
+  sudo chown -R "$(id -u):$(id -g)" "$D"
+  chmod 700 "$D"
   ```
 
-- 止め方: その端末で Ctrl-C。sudo は要らない（1025・8025 は 1024 より上）
-- Orca のターミナルでの例（meta の手順書に写す）: Orca でターミナルを 1 つ開き、`cd ~/dev/github.com/boarnasia/kotlin-dashboard-app`（dashboard の主の worktree）に移ってから、上と同じコマンドを実行する。止めるときはそのターミナルで Ctrl-C。Caddy（sudo）とは別のターミナルにする
-- コマンドは README に書くだけにし、スクリプトは置かない。代わりに考えたもの: `ops/mailpit.sh`（引数が 1 か所にまとまるが、Caddy の起動もコマンドを README に書く形なので、そろえる）
+- B の後の古い場所は消さない（戻すときのため）。B では鍵が一般のユーザーで読めるようになる。今の spec の「CA の鍵は一般のユーザーが読めてはならない」は、sudo で動く Caddy のためのものだった。B の場所は自分の HOME の下で 0700 にし、ほかのユーザーからは読めないことに置き換える
+- `/config`（Caddy の自動の保存）は名前つきの volume にする（持ち出すものが無い）
+- 第一の案を A にしたのは上原の指示のとおり。A が通らない見込みが高いので、B に進むかを上原に決めてもらう（「上原に決めてほしいこと」の 1）
 
-### 6. アプリの側の設定（案。実装は 003.02）
+### 4. hosts のスクリプト（`ops/hosts.sh`）
 
-| 名前 | 既定 | 中身 |
-|---|---|---|
-| `SMTP_HOST` | `127.0.0.1` | SMTP の宛先のホスト |
-| `SMTP_PORT` | `1025` | SMTP の宛先のポート |
-| `MAIL_FROM` | `no-reply@{アプリ}.example.com`（例: `no-reply@mypage.example.com`） | 送り元のアドレス |
+- **ホスト名の一覧の出どころ**: `ops/Caddyfile` のサイトのアドレスから作る（推奨）。行の頭から `{ホスト名} {` の形で、`.yamashita109.com` で終わるものを拾う（今は 16 個）。Caddyfile が一覧の唯一の出どころになり、足したサイトが hosts から漏れない。代わりの案: 一覧のファイル（`ops/hostnames.txt`）を置き、Caddyfile と hosts の両方をそこから作る（Caddyfile を生成物にする仕組みが要り、snippet の引数のポートも一覧に持つことになる。重い）
+- **区間の形**:
 
-- 認証と TLS の設定は持たない（2 のとおり）。Spring Boot のアプリなら `spring.mail.host=${SMTP_HOST:127.0.0.1}` のように写す
-- `X-Tags` はアプリが `LOCAL_SLOT` から作る（1 のとおり）。`.env` には置かない
-- 既定値だけで Mailpit に届くので、`.env` に書かなくても動く
+  ```
+  # BEGIN kotlin-local
+  # ops/hosts.sh が書く。手で直さない（kotlin-dashboard-app）
+  127.0.0.1 local1.kotlin-mypage.yamashita109.com
+  …
+  127.0.0.1 mail.kotlin-dashboard.yamashita109.com
+  # END kotlin-local
+  ```
 
-### 7. 確かめ方
+  行の順は Caddyfile の順。区間が無いときはファイルの最後に足す
+- **使い方**:
+  - `sudo ops/hosts.sh`: 区間を書き直す。中身が同じなら書かずに「変わりなし」で 0 で終わる（バックアップも作らない）。2 回目は何も変わらない
+  - `ops/hosts.sh --check`: 書かずに見るだけ。区間があり、中身が一覧と同じで、区間の外に一覧のホスト名の行が無ければ 0。そうでなければ、違いを出して 1。sudo は要らない（`/etc/hosts` は誰でも読める）
+  - 書けないとき（sudo なし）は、「sudo ops/hosts.sh で実行してください」を出して 1
+  - `HOSTS_FILE` の環境変数で、`/etc/hosts` の代わりのファイルを指せる（テストのため）
+- **区間の外は変えない**。ただし、区間の外にある、一覧のホスト名を `127.0.0.1` に向ける行は、区間に移す（推奨。上原の指示の推奨のとおり）。移す行は、書く前に「区間に移す行」として全て表示する。今の `/etc/hosts` の 16〜31 行がこれに当たる。すぐ上の `# Kotlin 試作（ADR 0007）` の見出しの行（README の手順で足したもの）は、その文字のとおりの行だけ一緒に消す。一覧に無い `kotlin-` を含む行は動かさず、警告だけ出す
+- **バックアップ**: 書く前に、元のファイルを `{元のファイル}.kotlin-local.{YYYYmmdd-HHMMSS}.bak` に写す（`/etc/hosts.kotlin-local.20261123-120000.bak`）。書くときは一時ファイルに作ってから、元のファイルに中身を流し込む（`mv` で置き換えず、元のファイルの持ち主と権限を保つ）
+- **壊れた区間**: `BEGIN` が 2 つ以上、`END` が無い、`END` が先、`BEGIN` が無いのに `END` がある、のどれかなら、何も書かずに、行の番号と理由を出して 2 で終わる。直し方を推測しない
+- **DNS の cache**: 書いた後に macOS の名前の cache を消すか（`dscacheutil -flushcache` など）は、Apple の文書で確かめてから決める。要らなければ入れない
+- **言葉と道具**: `/bin/sh` と macOS の標準の `awk`・`grep` だけで書く（brew の道具に頼らない。sudo で PATH が変わっても動くように）
+- **テスト**（`ops/hosts_test.sh`）: 一時ディレクトリのファイルを `HOSTS_FILE` に渡し、次を確かめる。`/etc/hosts` には触れない
+  - 区間が無い → 最後に区間が足され、元の行は残る
+  - 区間がある（古い中身）→ 区間だけが新しくなり、前後の行は残る
+  - 区間が壊れている（4 つの形）→ 2 で終わり、ファイルは変わらない
+  - 区間の外に一覧の行と見出しがある → 表示されて区間に移り、ほかの行（`localhost` など）は残る。一覧に無い `kotlin-` の行は残り、警告が出る
+  - 2 回目 → 「変わりなし」で、ファイルもバックアップも増えない
+  - `--check` → 合うときは 0、違うときは 1、どちらもファイルは変わらない
+  - 書いたときだけバックアップができ、中身は書く前のもの
+  - 一覧が Caddyfile の 16 個と同じ
+  - README の「テスト」に `sh ops/hosts_test.sh` を足す
 
-宛先・送り元・本文は試し用の架空のもの（`example.com`）だけにする。
+### 5. dashboard の slot の画面
 
-1. 待ち受け: `lsof -nP -iTCP -sTCP:LISTEN | grep -i mailpit` で `127.0.0.1:1025` と `127.0.0.1:8025` だけ
-2. SMTP で送る（`mailpit sendmail`）:
+- `GET /api/slots` とヘッダーは、`127.0.0.1:443` に TCP で繋げるかで Caddy の待ち受けを見ている（`dashboard-slots`・`dashboard-screens`）。compose では、Mac の `127.0.0.1:443` は Docker Desktop の `com.docker.backend` が待ち受ける。コンテナが動いている間は繋がり、`stop`・`down` した後や Docker Desktop が止まっているときは繋がらない。見え方は今と同じで、api と画面は変えない
+- 違い: `lsof` で見ると、待ち受けているのは `caddy` ではなく `com.docker.backend` になる。また、コンテナは動いているが中の Caddy が設定の誤りで起動し直しを繰り返している、という間にも、TCP は繋がって「待ち受け中」に見えうる（Docker Desktop の転送が先に受けるため。実装のときに確かめる）。https で応答を見る確かめは 003.03 で考える。README の `lsof` の説明を直す
 
-   ```sh
-   printf 'From: no-reply@mypage.example.com\nTo: taro@example.com\nSubject: 試しのメール（SMTP）\nX-Tags: mypage, slot-1\n\nこれは試しのメールです。\n' \
-     | mailpit sendmail -S 127.0.0.1:1025 -f no-reply@mypage.example.com taro@example.com
-   ```
+### 6. Mailpit の決まり（前の版から変えないもの）
 
-3. HTTP の API で送る:
+- 1 つを共有し、`X-Tags: {アプリ}, slot-{N}` で見分ける。アプリは `mypage`・`admin`・`dashboard`、N は `LOCAL_SLOT`。plus addressing からはタグを付けない
+- SMTP の認証と TLS は使わない（公開は `127.0.0.1` だけ、中身は架空の試しのメールだけ）
+- 保存は主の worktree の `var/mailpit/mailpit.db`、上限 500 件
+- アプリの側の設定の案（003.02）: `SMTP_HOST=127.0.0.1`・`SMTP_PORT=1025`・`MAIL_FROM=no-reply@{アプリ}.example.com`。アプリは Mac の上で動くので、公開の `127.0.0.1:1025` に送る。`X-Tags` はアプリが `LOCAL_SLOT` から作る
+- 確かめ方: `mailpit sendmail` は brew の mailpit が無くなるので、`docker compose -f ops/compose.yaml exec mailpit /mailpit sendmail -S 127.0.0.1:1025 …`（コンテナの中の mailpit）か、`curl` の `POST /api/v1/send` で送る。宛先と送り元は `example.com`
 
-   ```sh
-   curl -sS -X POST http://127.0.0.1:8025/api/v1/send -H 'Content-Type: application/json' \
-     -d '{"From":{"Email":"no-reply@admin.example.com"},"To":[{"Email":"hanako@example.com"}],"Subject":"試しのメール（API）","Text":"これは試しのメールです。","Tags":["admin","slot-2"]}'
-   ```
+### 7. 移り方（README に書く）
 
-4. API で見る: `curl -sS 'http://127.0.0.1:8025/api/v1/search?query=tag:slot-1'` で 2 の 1 通だけ、`tag:admin` で 3 の 1 通だけが返る
-5. 画面で見る: `https://mail.kotlin-dashboard.yamashita109.com/` を開き、2 通とタグが見える。開いたまま 2 をもう一度実行し、再読み込みせずに一覧に増える（WebSocket が Caddy を通る）
-6. 後片付け: `curl -sS -X DELETE http://127.0.0.1:8025/api/v1/messages`（`IDs` を省くと全て消える）
+1. 古いものを止める: `sudo caddy run` の端末で Ctrl-C、brew の Mailpit の端末で Ctrl-C。`brew services list` に caddy・mailpit があれば `brew services stop`。brew の mailpit・caddy は消さなくてよい（消すなら `brew uninstall mailpit`）
+2. CA を写す（3 で B に決まったとき、1 回だけ）
+3. Docker Desktop を起動し、主の worktree の根で `docker compose -f ops/compose.yaml up -d`
+4. `sudo ops/hosts.sh`（今の 16 行を区間に移す）。`ops/hosts.sh --check` が 0
+5. アプリを起動して、`https://local1.kotlin-dashboard.yamashita109.com/` と `https://mail.kotlin-dashboard.yamashita109.com/` を開く
+
+- **届かないとき**（`host.docker.internal` から Mac の `127.0.0.1` に届かない）: 代わりの案は (a) Caddy だけ今のまま Mac の上で `sudo caddy run` にし、Mailpit だけを compose にする（Caddy から Mailpit へは `127.0.0.1:8025`）、(b) アプリを `0.0.0.0` で待ち受けさせる（ADR 0007 と食い違い、LAN から届くので採らない）。そのときは (a) を推奨として報告する
 
 ## Risks / Trade-offs
 
-- [送る側がタグを付け忘れると、どの slot からか分からない] → 003.02 の spec に「全てのメールに `X-Tags` を付ける」を入れる。Mailpit の画面でタグの無いものは `!is:tagged` で探せる
-- [1025・8025 は Mailpit の既定なので、ほかの用途の Mailpit や `brew services` の Mailpit とぶつかる] → README に、ぶつかったら先に動いている方を止めることと、`brew services` を使わないことを書く
-- [`--allowed-hosts` は v1.31.1 から。それより古い版では起動しない] → README に、v1.31.1 以上が要ることを書く
-- [Link check・HTML check・Screenshot を画面で押すと、メールの中の URL へ通信する] → 試しのメールの URL は `example.com` だけにする。README に、押すと外へ通信することを書く
-- [主の worktree 以外から起動すると、別の DB ができる] → README に、主の worktree の根で起動することを書く
-- [WebSocket が Caddy 越しに通らない] → 実装のときに確かめ、通らなければ報告する
+- [`host.docker.internal` から Mac の `127.0.0.1` に届かない] → tasks の最初に試し、届かなければ止めて報告する（7 の「届かないとき」）
+- [CA を mount できない] → 3 の B か C。どちらも sudo が 1 回要る
+- [Docker Desktop を止めると、Caddy と Mailpit が止まり、全てのホスト名が開けなくなる] → README に書く。dashboard の画面でも Caddy が待ち受けていないと出る
+- [別の worktree から `up` すると、その worktree の mount で作り直される] → README に、主の worktree の根で動かすことを書く。project 名を固定しているので、2 つ並んで動くことは無い
+- [1025・8025・80・443 がほかのもの（brew の Caddy・Mailpit、ほかの compose）とぶつかる] → README に、古いものを止める手順を書く。ぶつかると `up` がポートの誤りで止まる
+- [hosts のスクリプトが `/etc/hosts` を壊す] → 書く前のバックアップ、壊れた区間では書かない、一時ファイルで作ってから流し込む、テスト
+- [Caddyfile のサイトの書き方を変えると、一覧の拾い方が合わなくなる] → テストで 16 個を確かめる。数が変わったらテストを直す
+- [Link check・HTML check・Screenshot を画面で押すと、メールの中の URL へ通信する] → 試しのメールの URL は `example.com` だけにする。README に書く
+- [ADR 0007 と食い違う（Caddy の起動のしかた、`caddy trust`、hosts を手で編集）] → ADR の直しは meta の側で上原が決める
 
 ## Migration Plan
 
-1. 上原が `brew install mailpit` をし、hosts に 1 行足す
-2. この change を入れる（`ops/Caddyfile` と README）。Caddy は起動し直すか `caddy reload` する
-3. README の手順で Mailpit を起動し、7 の手順で確かめる
-4. 戻すときは、この change の commit を戻し、hosts の行と `var/mailpit/` を消す
+1. この change を入れる（`ops/compose.yaml`・`ops/Caddyfile`・`ops/hosts.sh`・`ops/hosts_test.sh`・README・`docs/kotlin-demo.md`）
+2. 上原が、design の 7 の 1〜5 を行う
+3. 戻すときは、`docker compose -f ops/compose.yaml down`、この change の commit を戻し、`sudo caddy run` に戻す。hosts の区間はそのままでも名前は同じなので動く。CA の写し（B）は残しておいてよい
 
-## 決まったこと（2026-11-23、上原）
+## 決まったこと
+
+2026-11-23（最初の版、上原）:
 
 1. Mailpit は 1 つだけ動かし、全ての slot とアプリで共有する。slot とアプリは `X-Tags`（例: `mypage, slot-1`）で見分ける
-2. ホスト名は `mail.kotlin-dashboard.yamashita109.com`。hosts の行は `127.0.0.1 mail.kotlin-dashboard.yamashita109.com`
+2. ホスト名は `mail.kotlin-dashboard.yamashita109.com`
 3. 保存する。dashboard の主の worktree の `var/mailpit/mailpit.db`、上限 500 件。git に入れない
 4. ポートは既定の 1025（SMTP）と 8025（Web）
+
+2026-11-23（広げる、上原）:
+
+5. Caddy と Mailpit を docker compose（Docker Desktop）で動かす
+6. `/etc/hosts` は、スクリプトが `# BEGIN kotlin-local`〜`# END kotlin-local` の区間だけを書き直す
+
+## 上原に決めてほしいこと
+
+1. CA: A（今の場所を mount）を先に試し、通らなければ B（1 回だけ sudo で `~/Library/Application Support/kotlin-caddy` に写す）にする（推奨）。それとも、A を試さずに B にするか、C（新しい CA を作ってキーチェーンに入れ直す）にするか
+2. ホスト名の一覧: `ops/Caddyfile` のサイトのアドレスから拾う（推奨）か、一覧のファイルから Caddyfile と hosts の両方を作るか
+3. HTTP/3: 止める（`protocols h1 h2`、推奨）か、UDP の 443 も公開するか
+4. ADR 0007 の直し: この change の後に、meta の側で ADR 0007 を直すか、新しい ADR にするか（この change では ADR に触れない）

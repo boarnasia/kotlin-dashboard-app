@@ -1,37 +1,51 @@
 # Tasks
 
-2026-11-23 に上原の承認を得た（判断が要る点は design.md の「決まったこと」のとおり）。
+2026-11-23 に、Caddy と Mailpit を compose に、hosts をスクリプトに広げた（`/tmp/kotlin-host/compose-hosts.md`）。広げた版は承認待ち（判断が要る点は design.md の「上原に決めてほしいこと」）。
 
-Mailpit の導入（`brew install mailpit`）と hosts の行は上原が行う。Mailpit を使う確かめは、入った後に行う。
+前の版（brew の Mailpit と `sudo caddy run`）で済ませたこと（c393ccd）: `ops/Caddyfile` に Mailpit のサイトを足した（中継先は `127.0.0.1:8025`）。README に brew の Mailpit の節と hosts の 16 行を書いた。保存先とポートを差し替えた Caddy の写しで、Mailpit のホスト名が止まっているときに 502、http が 308 で https に転送されることを確かめた。下の tasks で、これらを compose の形に書き直す。
 
-## 1. Mailpit の引数を確かめる（dashboard-local-mail）
+Docker Desktop の起動・コンテナの起動・sudo・hosts の書き換えは、上原が行うか、改めて指示があってから行う。それが要る tasks には「（上原）」か「（指示の後）」と書く。
 
-- [ ] 1.1 `mailpit version` と `mailpit --help` で、design の引数（`--listen`・`--smtp`・`--database`・`--max`・`--label`・`--allowed-hosts`・`--tags-disable`・`--disable-version-check`・`--smtp-disable-rdns`・`--block-remote-css-and-fonts`）があることと、`--allowed-hosts` の書き方を確かめる。違えば design を直して報告する
-- [ ] 1.2 `mailpit sendmail -h` で `-S`・`-f` を確かめる
+## 1. 前提を確かめる（実装の前に。届かなければ止めて報告）
 
-## 2. Caddy（dashboard-local-proxy）
+- [ ] 1.1 （指示の後）Docker Desktop を起動した状態で、Mac の `127.0.0.1` だけで待ち受ける試しのサーバー（`python3 -m http.server --bind 127.0.0.1 18999` を一時ディレクトリで）を立て、`docker run --rm caddy:2.11.9-alpine wget -qO- http://host.docker.internal:18999/` で届くかを確かめる。終わったら試しのサーバーを止める。届かなければ止めて、design の 7 の「届かないとき」の案を報告する
+- [ ] 1.2 （指示の後）CA の案 A: Docker Desktop の共有に `/Library/Application Support/kotlin-caddy` を足せるか（上原）、足した後に `docker run --rm -v "/Library/Application Support/kotlin-caddy:/data/caddy:ro" caddy:2.11.9-alpine ls -l /data/caddy/pki/authorities/local` で鍵が読めるかを確かめる。読めなければ、上原の決定のとおり B か C に進む
+- [ ] 1.3 `docker compose -f ops/compose.yaml config` で、bind mount の相対パス（`./`・`../var/mailpit`）が主の worktree の `ops/` と `var/mailpit` の絶対パスに解かれ、project 名が `kotlin-local` になることを確かめる（Docker Desktop が止まっていても動く）
 
-- [x] 2.1 `ops/Caddyfile` に `mail.kotlin-dashboard.yamashita109.com` のサイトを design のとおりに足し、`caddy fmt`・`caddy adapt` で経路と待ち受けを確かめる。本物の `sudo caddy validate --config ops/Caddyfile` は sudo が使えれば通し、使えなければ上原に渡す
-- [x] 2.2 Mailpit を止めたまま、ポートと保存先だけを差し替えた Caddyfile の写し（18080・18443）で、Mailpit のホスト名が 502 になることを確かめる
+## 2. compose と Caddyfile（dashboard-local-proxy・dashboard-local-mail）
 
-2026-11-23 の確かめ: `caddy fmt` は差分なし。`caddy adapt` で、`mail.kotlin-dashboard.yamashita109.com` が `127.0.0.1:8025` への `reverse_proxy` になり、待ち受けは `127.0.0.1:443`・`127.0.0.1:80` だけ。一般のユーザーの `caddy validate --config ops/Caddyfile` は、保存先の `root.key` を読めずに失敗する（`permission denied`。今の仕様のとおり root が要る）。sudo は使わず、保存先とポートだけを差し替えた写しで `Valid configuration`。写しを起動し、`--connect-to` で Mailpit のホスト名を開くと、Mailpit が止まっている状態で https は 502、http は 308 で https に転送。`sudo caddy validate --config ops/Caddyfile` と 443 番での確かめは上原に渡す。
+- [ ] 2.1 `ops/compose.yaml` を design の 1 のとおりに書く（版の固定、`127.0.0.1` だけの公開、Mailpit の `MP_*`、`../var/mailpit` の bind mount、CA の mount は 1.2 の結果の案、`name: kotlin-local`）。`docker compose config` で、公開のアドレスが全て `127.0.0.1`、Mailpit に relay・forward・webhook・SpamAssassin・Rspamd の設定が無いことを確かめる
+- [ ] 2.2 `ops/Caddyfile` を design の 2 のとおりに直す（`default_bind` と空の `http://` を外す、`storage file_system /data/caddy`、`protocols h1 h2`、15 個の中継先を `host.docker.internal`、Mailpit を `mailpit:8025`、頭のコメント）。`caddy fmt` で整え、`caddy adapt` で 16 個の経路・中継先・HTTP/3 を広告しないことを確かめる
+- [ ] 2.3 （指示の後）`docker compose -f ops/compose.yaml run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile` が `Valid configuration` で 0 になる
+- [ ] 2.4 （指示の後）`up -d` で起動し、`lsof -nP -iTCP:80 -iTCP:443 -iTCP:1025 -iTCP:8025 -iTCP:2019 -sTCP:LISTEN` で `127.0.0.1` の 4 つだけで、2019 番が無いことを確かめる。`stop` の後に `127.0.0.1:443` に繋がらないことを確かめる。中の Caddy が設定の誤りで起動し直しを繰り返すときに、`127.0.0.1:443` の TCP がどう見えるか（design の 5）を、わざと誤った写しで確かめる
 
-## 3. Mailpit の起動と確かめ（dashboard-local-mail）
+## 3. Mailpit の確かめ（dashboard-local-mail）
 
-- [ ] 3.1 主の worktree の根で `mkdir -p var/mailpit` をし、design の起動のコマンドで Mailpit を起動する。`lsof` で `127.0.0.1:1025`・`127.0.0.1:8025` だけで待ち受けていることを確かめる
-- [ ] 3.2 design の 7 の手順で、`mailpit sendmail` と `POST /api/v1/send` で試しのメールを送り、`GET /api/v1/messages`・`GET /api/v1/search?query=tag:slot-1` で見える。宛先 `taro+test@example.com` のメールに `test` のタグが付かないことを確かめる
-- [ ] 3.3 Caddy を通して `https://mail.kotlin-dashboard.yamashita109.com/` が開き、`/api/events` の WebSocket が 101 になり、新着が再読み込みなしで出ることを確かめる（443 番が使えなければ 2.2 の写しと curl の `--connect-to`、Node のスクリプトで確かめ、ブラウザでの確かめは上原に渡す）
-- [ ] 3.4 `--allowed-hosts` で、`Host: evil.example.com` の要求を Mailpit が断ることを curl で確かめる
-- [ ] 3.5 Mailpit を止めて起動し直し、メールが残っていることと、`git status` に `var/mailpit/` が出ないことを確かめる。最後に `DELETE /api/v1/messages` で試しのメールを消す
+- [ ] 3.1 （指示の後）`docker compose -f ops/compose.yaml exec mailpit /mailpit --help` で、`MP_*` の名前と版（v1.34.0）を確かめる。`MP_ALLOWED_HOSTS` の書き方がドキュメントのとおりかも見る
+- [ ] 3.2 （指示の後）README の手順で、SMTP（コンテナの `mailpit sendmail` か Mac の上からの SMTP）と `POST /api/v1/send` で試しのメール（`example.com`、`X-Tags: mypage, slot-1` と `admin, slot-2`）を送り、`GET /api/v1/messages`・`GET /api/v1/search?query=tag:slot-1` で見える。宛先 `taro+test@example.com` に `test` のタグが付かない
+- [ ] 3.3 （指示の後）`Host: evil.example.com` の API の要求が 403、`127.0.0.1:8025` の直接の要求が 200 になる
+- [ ] 3.4 （指示の後）外へ通信しないこと: `docker compose config` の環境変数と、起動のログに版の確かめが出ないことで示す
+- [ ] 3.5 （指示の後）`down` と `up -d` の後もメールが残り、`git status` に `var/mailpit/` が出ない。最後に `DELETE /api/v1/messages` で試しのメールを消す
 
-## 4. 文書
+## 4. hosts のスクリプト（dashboard-local-hosts）
 
-- [x] 4.1 README に「Mailpit（手元のメール）」の節を足す: 共有の 1 つであること、ポートとホスト名、タグの決まり（`X-Tags: {アプリ}, slot-{N}`）、`brew install mailpit`（`brew services` は使わない）、起動のコマンド（主の worktree の根で）、Orca のターミナルでの例、止め方、試しのメールの送り方と見方、画面の Link check などは外へ通信すること、ぶつかったとき
-- [x] 4.2 README の Caddy の節の hosts に `mail.kotlin-dashboard.yamashita109.com` の行を足し、「15 個のホスト名」の書き方を直す。冒頭のファイルの一覧の `ops/Caddyfile` の説明に Mailpit を足す
+テストを先に書き、実装して通す。`/etc/hosts` には触れない。
 
-2026-11-23 の確かめ: README の hosts の行は 16 行。`var/mailpit/mailpit.db` と `-wal` は `.gitignore` の `/var/` で git に入らない（`git check-ignore` で確かめた）ので、`.gitignore` は変えていない。
+- [ ] 4.1 `ops/hosts_test.sh` を書く（design の 4 のテストの例: 区間が無い・古い・壊れた 4 つの形・区間の外の行と見出し・一覧に無い `kotlin-` の行・2 回目・`--check`・バックアップ・書けないとき・一覧が 16 個）。`HOSTS_FILE` に一時ファイルを渡す
+- [ ] 4.2 `ops/hosts.sh` を `/bin/sh` と標準の `awk`・`grep` で書く（一覧を Caddyfile から作る、区間の書き直し、移す行の表示、警告、バックアップ、流し込みで書く、壊れた区間は 2、`--check`、書けないときに sudo を促す）。`sh ops/hosts_test.sh` が通る
+- [ ] 4.3 一般のユーザーで `ops/hosts.sh --check` を本物の `/etc/hosts` に実行し、今の 16 行が区間の外にあるので 1 で終わり、違いが出て、`/etc/hosts` が変わらないことを確かめる（読むだけ）
+- [ ] 4.4 DNS の cache を消すことが要るかを Apple の文書で確かめ、要れば `ops/hosts.sh` に足す
+
+## 5. 文書
+
+- [ ] 5.1 README を書き直す: 「必要なもの」（Docker Desktop 4.97 以上。brew の Caddy と Mailpit は要らない）、「Caddy とホスト名」（compose の起動・状態・ログ・reload・validate・停止、主の worktree の根で動かすこと、CA の案のとおりのルート証明書のパスと curl・Node・Firefox・Java、`sudo ops/hosts.sh` と `--check`、`lsof` では `com.docker.backend` が待ち受けること、502、ぶつかるとき）、「Mailpit（手元のメール）」（compose での起動、タグの決まり、試しのメールの送り方と見方、Link check などは外へ通信すること）、「古いものから移る」（`sudo caddy run` と brew の Mailpit を止める、`brew services stop`、CA を写す手順）、「テスト」（`sh ops/hosts_test.sh`）。`sudo caddy run`・`sudo caddy trust`・root.crt の権限・brew の Mailpit の起動の手順は消す
+- [ ] 5.2 `docs/kotlin-demo.md` の Caddy の起動の 1 行を compose の形に直す（原本は上原が直す）。`git grep -n -E 'caddy run|caddy trust|brew install mailpit'` で、archive の外に古い手順が残っていないことを確かめる
+
+## 6. 上原の確かめ（上原）
+
+- [ ] 6.1 （上原）README の「古いものから移る」の手順、`sudo ops/hosts.sh`、`up -d` の後、Safari で `https://local1.kotlin-dashboard.yamashita109.com/` と `https://mail.kotlin-dashboard.yamashita109.com/` が証明書の警告なしで開き、Mailpit の画面に新着が再読み込みなしで出る。dashboard の画面のヘッダーで Caddy が待ち受け中と出る。HMR が Caddy 越しで動く
 
 ## Workflow follow-up
 
 - `openspec validate add-mailpit --strict` を通してから archive する
-- archive の後、`openspec validate --all --strict` を通し、`openspec/specs/dashboard-local-mail`・`dashboard-local-proxy` に差分が入ったことを確かめる
+- archive の後、`openspec validate --all --strict` を通し、`openspec/specs/dashboard-local-mail`・`dashboard-local-hosts`・`dashboard-local-proxy` に差分が入ったことを確かめる
