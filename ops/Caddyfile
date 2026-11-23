@@ -1,4 +1,4 @@
-# Kotlin 試作の 3 つのアプリ × 5 つの slot の入口（ADR 0007）。起動はリポジトリの根で sudo caddy run --config ops/Caddyfile
+# Kotlin 試作の 3 つのアプリ × 5 つの slot と、共有の Mailpit の入口（ADR 0007）。起動はリポジトリの根で sudo caddy run --config ops/Caddyfile
 {
 	default_bind 127.0.0.1
 	# キーチェーンへの登録は README の手順の sudo caddy trust で明示して行う
@@ -82,4 +82,10 @@ local4.kotlin-dashboard.yamashita109.com {
 
 local5.kotlin-dashboard.yamashita109.com {
 	import slot 8305 5305
+}
+
+# Mailpit（slot によらず 1 つを共有）: Web の画面と API 8025。新着の通知の WebSocket も reverse_proxy がそのまま中継する
+mail.kotlin-dashboard.yamashita109.com {
+	tls internal
+	reverse_proxy 127.0.0.1:8025
 }

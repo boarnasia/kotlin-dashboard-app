@@ -1,6 +1,6 @@
 # Tasks
 
-承認待ち（判断が要る点は design.md の「上原に決めてほしいこと」）。
+2026-11-23 に上原の承認を得た（判断が要る点は design.md の「決まったこと」のとおり）。
 
 Mailpit の導入（`brew install mailpit`）と hosts の行は上原が行う。Mailpit を使う確かめは、入った後に行う。
 
@@ -11,8 +11,10 @@ Mailpit の導入（`brew install mailpit`）と hosts の行は上原が行う�
 
 ## 2. Caddy（dashboard-local-proxy）
 
-- [ ] 2.1 `ops/Caddyfile` に `mail.kotlin-dashboard.yamashita109.com` のサイトを design のとおりに足し、`caddy fmt`・`caddy adapt` で経路と待ち受けを確かめる。本物の `sudo caddy validate --config ops/Caddyfile` は sudo が使えれば通し、使えなければ上原に渡す
-- [ ] 2.2 Mailpit を止めたまま、ポートと保存先だけを差し替えた Caddyfile の写し（18080・18443）で、Mailpit のホスト名が 502 になることを確かめる
+- [x] 2.1 `ops/Caddyfile` に `mail.kotlin-dashboard.yamashita109.com` のサイトを design のとおりに足し、`caddy fmt`・`caddy adapt` で経路と待ち受けを確かめる。本物の `sudo caddy validate --config ops/Caddyfile` は sudo が使えれば通し、使えなければ上原に渡す
+- [x] 2.2 Mailpit を止めたまま、ポートと保存先だけを差し替えた Caddyfile の写し（18080・18443）で、Mailpit のホスト名が 502 になることを確かめる
+
+2026-11-23 の確かめ: `caddy fmt` は差分なし。`caddy adapt` で、`mail.kotlin-dashboard.yamashita109.com` が `127.0.0.1:8025` への `reverse_proxy` になり、待ち受けは `127.0.0.1:443`・`127.0.0.1:80` だけ。一般のユーザーの `caddy validate --config ops/Caddyfile` は、保存先の `root.key` を読めずに失敗する（`permission denied`。今の仕様のとおり root が要る）。sudo は使わず、保存先とポートだけを差し替えた写しで `Valid configuration`。写しを起動し、`--connect-to` で Mailpit のホスト名を開くと、Mailpit が止まっている状態で https は 502、http は 308 で https に転送。`sudo caddy validate --config ops/Caddyfile` と 443 番での確かめは上原に渡す。
 
 ## 3. Mailpit の起動と確かめ（dashboard-local-mail）
 
@@ -24,8 +26,10 @@ Mailpit の導入（`brew install mailpit`）と hosts の行は上原が行う�
 
 ## 4. 文書
 
-- [ ] 4.1 README に「Mailpit（手元のメール）」の節を足す: 共有の 1 つであること、ポートとホスト名、タグの決まり（`X-Tags: {アプリ}, slot-{N}`）、`brew install mailpit`（`brew services` は使わない）、起動のコマンド（主の worktree の根で）、Orca のターミナルでの例、止め方、試しのメールの送り方と見方、画面の Link check などは外へ通信すること、ぶつかったとき
-- [ ] 4.2 README の Caddy の節の hosts に `mail.kotlin-dashboard.yamashita109.com` の行を足し、「15 個のホスト名」の書き方を直す。冒頭のファイルの一覧の `ops/Caddyfile` の説明に Mailpit を足す
+- [x] 4.1 README に「Mailpit（手元のメール）」の節を足す: 共有の 1 つであること、ポートとホスト名、タグの決まり（`X-Tags: {アプリ}, slot-{N}`）、`brew install mailpit`（`brew services` は使わない）、起動のコマンド（主の worktree の根で）、Orca のターミナルでの例、止め方、試しのメールの送り方と見方、画面の Link check などは外へ通信すること、ぶつかったとき
+- [x] 4.2 README の Caddy の節の hosts に `mail.kotlin-dashboard.yamashita109.com` の行を足し、「15 個のホスト名」の書き方を直す。冒頭のファイルの一覧の `ops/Caddyfile` の説明に Mailpit を足す
+
+2026-11-23 の確かめ: README の hosts の行は 16 行。`var/mailpit/mailpit.db` と `-wal` は `.gitignore` の `/var/` で git に入らない（`git check-ignore` で確かめた）ので、`.gitignore` は変えていない。
 
 ## Workflow follow-up
 

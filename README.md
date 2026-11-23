@@ -4,7 +4,7 @@ Kotlin の EC サイトの試作の、手元の開発用 dashboard。製品に�
 
 - `apps/dashboard-api`: Spring Boot 4 + Kotlin。127.0.0.1:830N だけで待ち受ける（N は `.env` の `LOCAL_SLOT`）
 - `apps/dashboard-web`: React + TypeScript + Tailwind（Vite）。127.0.0.1:530N だけで待ち受け、`/api` を api へ送る
-- `ops/Caddyfile`: mypage・admin・dashboard の 3 つのアプリ × 5 つの slot を https のホスト名で開くための Caddy の設定（[Caddy とホスト名](#caddy-とホスト名)）
+- `ops/Caddyfile`: mypage・admin・dashboard の 3 つのアプリ × 5 つの slot と Mailpit の画面を、https のホスト名で開くための Caddy の設定（[Caddy とホスト名](#caddy-とホスト名)）
 
 dashboard は lib/core に依存せず、[kotlin-cli-app](../kotlin-cli-app) の CLI（`core-cli`）を `--json` で呼ぶ。3 つのリポジトリを同じ階層に置く。仕様は `openspec/specs/` にある。
 
@@ -13,6 +13,7 @@ dashboard は lib/core に依存せず、[kotlin-cli-app](../kotlin-cli-app) の
 - Gradle を起動するための JDK（`export JAVA_HOME=/opt/homebrew/opt/openjdk`）。ビルドは JDK 25 で、無ければ Gradle が取得する
 - Node.js と npm
 - https のホスト名で開くときは Caddy（`brew install caddy`）
+- アプリのメールを見るときは Mailpit v1.31.1 以上（`brew install mailpit`。[Mailpit（手元のメール）](#mailpit手元のメール)）
 - kotlin-cli-app で `./gradlew :apps:cli:installDist` した CLI
 
 ## 動かす
@@ -83,7 +84,7 @@ slot ごとのポートとホスト名:
 
 ## Caddy とホスト名
 
-Kotlin 試作の 3 つのアプリを、ポートではなくホスト名で分ける（ADR 0007）。Cookie がアプリごと・slot ごとに分かれ、worktree ごとに別の slot で立ち上げられる。Caddy の設定は dashboard のリポジトリだけが持ち、3 つのアプリの 15 個のホスト名を受ける。
+Kotlin 試作の 3 つのアプリを、ポートではなくホスト名で分ける（ADR 0007）。Cookie がアプリごと・slot ごとに分かれ、worktree ごとに別の slot で立ち上げられる。Caddy の設定は dashboard のリポジトリだけが持ち、3 つのアプリの 15 個のホスト名と、Mailpit の画面のホスト名 `mail.kotlin-dashboard.yamashita109.com`（[Mailpit（手元のメール）](#mailpit手元のメール)）の 16 個を受ける。
 
 | アプリ（番号） | ホスト名 | api | web |
 | --- | --- | --- | --- |
@@ -97,7 +98,7 @@ Kotlin 試作の 3 つのアプリを、ポートではなくホスト名で分�
 
 ### 初めて使うとき（1 回だけ）
 
-1. `/etc/hosts` に 15 行を足す（`sudo vi /etc/hosts`）:
+1. `/etc/hosts` に 16 行を足す（`sudo vi /etc/hosts`）:
 
    ```
    # Kotlin 試作（ADR 0007）
@@ -116,6 +117,7 @@ Kotlin 試作の 3 つのアプリを、ポートではなくホスト名で分�
    127.0.0.1 local3.kotlin-dashboard.yamashita109.com
    127.0.0.1 local4.kotlin-dashboard.yamashita109.com
    127.0.0.1 local5.kotlin-dashboard.yamashita109.com
+   127.0.0.1 mail.kotlin-dashboard.yamashita109.com
    ```
 
 2. Caddy を起動する（端末 A、リポジトリの根で。macOS では 127.0.0.1 の 80・443 番に root が要る）:
@@ -154,6 +156,82 @@ NODE_EXTRA_CA_CERTS="$CA" node script.mjs        # Node（Playwright なども�
 - Firefox・Node・Java はキーチェーンを使わない。Node は `NODE_EXTRA_CA_CERTS`、curl は `--cacert` にルート証明書を渡す。Firefox は設定で証明書を読み込むか、`security.enterprise_roots.enabled` を true にする
 - ほかに Caddy が動いていると、80・443・2019 がぶつかって起動できない。先に動いている Caddy を止める（`brew services stop caddy` など）
 - slot を 6 個以上にするときは、hosts と `ops/Caddyfile` に行を足す
+
+## Mailpit（手元のメール）
+
+アプリ（mypage など）が送るメールは、手元の SMTP の Mailpit が受ける。実際のメールは送らない。Mailpit は 3 つのアプリ × 5 つの slot で **1 つだけ** 動かし、どのアプリのどの slot から来たかは `X-Tags` のタグで見分ける。
+
+| | 待ち受け | 中身 |
+| --- | --- | --- |
+| SMTP | `127.0.0.1:1025` | アプリの送り先。認証も TLS も無し |
+| Web の画面と API | `127.0.0.1:8025` | Caddy 越しは `https://mail.kotlin-dashboard.yamashita109.com/` |
+
+- 送る側は、全てのメールに `X-Tags: {アプリ}, slot-{N}` を付ける（例: `X-Tags: mypage, slot-1`）。アプリは `mypage`・`admin`・`dashboard`、N は `LOCAL_SLOT`。画面や API では `tag:mypage tag:slot-1` で絞る。タグの無いものは `!is:tagged` で探せる
+- アドレスの `+`（`taro+test@example.com`）からはタグを付けない（`--tags-disable plus-addresses`）
+- メールは dashboard の主の worktree の `var/mailpit/mailpit.db` に保存し、起動し直しても残る。500 件を超えたら古いものから消える。`var/` は git に入らない
+- アプリの側の設定の名前は `SMTP_HOST`（既定 `127.0.0.1`）・`SMTP_PORT`（既定 `1025`）・`MAIL_FROM`。既定のままで Mailpit に届く
+
+### 導入（1 回だけ）
+
+```sh
+brew install mailpit      # brew services start mailpit は使わない（0.0.0.0 で待ち受け、下の引数が付かない）
+mailpit version           # v1.31.1 以上（--allowed-hosts が要る）
+```
+
+hosts に `127.0.0.1 mail.kotlin-dashboard.yamashita109.com` を足し（[Caddy とホスト名](#初めて使うとき1-回だけ) の 16 行目）、Caddy を起動し直す。
+
+### 起動と停止
+
+dashboard の **主の worktree** の根で起動する（ほかの worktree から起動すると、別の `var/` に別の DB ができる）。端末を 1 つ使い、止めるときはその端末で Ctrl-C。sudo は要らない。
+
+```sh
+mkdir -p var/mailpit
+mailpit \
+  --listen 127.0.0.1:8025 \
+  --smtp 127.0.0.1:1025 \
+  --database ./var/mailpit/mailpit.db \
+  --max 500 \
+  --label kotlin-local \
+  --allowed-hosts mail.kotlin-dashboard.yamashita109.com \
+  --tags-disable plus-addresses \
+  --disable-version-check \
+  --smtp-disable-rdns \
+  --block-remote-css-and-fonts
+```
+
+- `--listen`・`--smtp`: Mailpit の既定は `0.0.0.0` なので、127.0.0.1 に限る
+- `--allowed-hosts`: ほかの `Host` の要求を 403 にする（別のサイトから DNS rebinding で読まれないように）。`127.0.0.1`・`localhost` は Mailpit が常に許す
+- `--disable-version-check`・`--smtp-disable-rdns`・`--block-remote-css-and-fonts`: 外へ通信しない（GitHub への版の確かめ、接続元の逆引き、メールの中の外の CSS とフォント）。relay・forward・webhook は設定しない
+- 画面の Link check・HTML check・Screenshot を押すと、メールの中の URL へ通信する。試しのメールの URL は `example.com` だけにする
+- 1025・8025 がほかの Mailpit とぶつかったら、先に動いている方を止める（`brew services stop mailpit` など）
+
+Orca のターミナルで起動するとき: Orca でターミナルを 1 つ開き、`cd ~/dev/github.com/boarnasia/kotlin-dashboard-app`（主の worktree）に移ってから、上の 2 つのコマンドを実行する。Caddy（sudo）とは別のターミナルにする。止めるときはそのターミナルで Ctrl-C。
+
+### 試しのメールを送って見る
+
+宛先・送り元は `example.com` の架空のものだけにする。
+
+```sh
+# 待ち受けが 127.0.0.1 だけであること
+lsof -nP -iTCP:1025 -iTCP:8025 -sTCP:LISTEN
+
+# SMTP で送る
+printf 'From: no-reply@mypage.example.com\nTo: taro@example.com\nSubject: 試しのメール（SMTP）\nX-Tags: mypage, slot-1\n\nこれは試しのメールです。\n' \
+  | mailpit sendmail -S 127.0.0.1:1025 -f no-reply@mypage.example.com taro@example.com
+
+# HTTP の API で送る
+curl -sS -X POST http://127.0.0.1:8025/api/v1/send -H 'Content-Type: application/json' \
+  -d '{"From":{"Email":"no-reply@admin.example.com"},"To":[{"Email":"hanako@example.com"}],"Subject":"試しのメール（API）","Text":"これは試しのメールです。","Tags":["admin","slot-2"]}'
+
+# API で見る
+curl -sS 'http://127.0.0.1:8025/api/v1/messages'
+curl -sS 'http://127.0.0.1:8025/api/v1/search?query=tag:slot-1'   # SMTP の 1 通だけ
+
+# 後片付け（全て消す）
+curl -sS -X DELETE http://127.0.0.1:8025/api/v1/messages
+```
+
+画面は `https://mail.kotlin-dashboard.yamashita109.com/`（Caddy 越し）か `http://127.0.0.1:8025/`。開いたまま送ると、再読み込みせずに一覧に増える（WebSocket の `/api/events`）。Mailpit が止まっていると、Caddy 越しは 502 になる。
 
 ## テスト
 

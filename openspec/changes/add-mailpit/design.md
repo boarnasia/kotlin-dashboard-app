@@ -59,7 +59,7 @@
 - `--listen 127.0.0.1:8025`・`--smtp 127.0.0.1:1025` を必ず付ける。既定は `0.0.0.0` なので、省くと LAN から届く
 - POP3 は資格情報を渡さないので動かない（何も付けない）
 - SMTP の認証と TLS は使わない。理由: 待ち受けは `127.0.0.1` だけで、届くのはこの Mac の中だけ。中身は架空の試しのメールだけ。Mailpit の既定も認証と暗号化なし。アプリの側も、認証と TLS の設定が要らない（`spring.mail` などの既定のまま送れる）
-- `--allowed-hosts` で、受ける `Host` を `mail.kotlin-dashboard.yamashita109.com`・`127.0.0.1:8025`・`localhost:8025` にする。未設定だと全ての `Host` を受けるので、ブラウザで開いた別のサイトから DNS rebinding で `127.0.0.1:8025` の API を読まれうる（dashboard の api が Host を確かめるのと同じ理由）。値の書き方（カンマ区切りか、ポートを含めるか）はドキュメントの一覧からは読み取れなかったので、実装のときに `mailpit --help` とドキュメントの http の頁で確かめる。合わなければ報告する
+- `--allowed-hosts mail.kotlin-dashboard.yamashita109.com` を付ける。未設定だと全ての `Host` を受けるので、ブラウザで開いた別のサイトから DNS rebinding で `127.0.0.1:8025` の API を読まれうる（dashboard の api が Host を確かめるのと同じ理由）。ドキュメント（configuration/http の「DNS rebinding mitigation」、2026-11-23 に確認）では、値はカンマ区切りの `Host` の一覧で、ポートの無い項目はどのポートにも当たり、一覧の外の `Host` は API と WebSocket で 403 になる。`localhost`・`127.0.0.1`・`::1` と IP アドレスの `Host` は常に許されるので、直接の接続（`127.0.0.1:8025`）のための項目は要らない。`mailpit --help` での確かめは Mailpit が入ってから行う
 
 ### 3. Caddy
 
@@ -100,7 +100,7 @@
     --database ./var/mailpit/mailpit.db \
     --max 500 \
     --label kotlin-local \
-    --allowed-hosts <実装のときに書き方を確かめる> \
+    --allowed-hosts mail.kotlin-dashboard.yamashita109.com \
     --tags-disable plus-addresses \
     --disable-version-check \
     --smtp-disable-rdns \
@@ -150,7 +150,7 @@
 
 - [送る側がタグを付け忘れると、どの slot からか分からない] → 003.02 の spec に「全てのメールに `X-Tags` を付ける」を入れる。Mailpit の画面でタグの無いものは `!is:tagged` で探せる
 - [1025・8025 は Mailpit の既定なので、ほかの用途の Mailpit や `brew services` の Mailpit とぶつかる] → README に、ぶつかったら先に動いている方を止めることと、`brew services` を使わないことを書く
-- [`--allowed-hosts` の書き方が想定と違う] → 実装のときに確かめる。使えない版なら、DNS rebinding の危険を報告して上原に決めてもらう
+- [`--allowed-hosts` は v1.31.1 から。それより古い版では起動しない] → README に、v1.31.1 以上が要ることを書く
 - [Link check・HTML check・Screenshot を画面で押すと、メールの中の URL へ通信する] → 試しのメールの URL は `example.com` だけにする。README に、押すと外へ通信することを書く
 - [主の worktree 以外から起動すると、別の DB ができる] → README に、主の worktree の根で起動することを書く
 - [WebSocket が Caddy 越しに通らない] → 実装のときに確かめ、通らなければ報告する
@@ -162,9 +162,9 @@
 3. README の手順で Mailpit を起動し、7 の手順で確かめる
 4. 戻すときは、この change の commit を戻し、hosts の行と `var/mailpit/` を消す
 
-## 上原に決めてほしいこと
+## 決まったこと（2026-11-23、上原）
 
-1. slot との関係: 共有（推奨）か、slot ごとか
-2. ホスト名: `mail.kotlin-dashboard.yamashita109.com`（推奨）か、`local.kotlin-mail.yamashita109.com` か
-3. データ: `var/mailpit/mailpit.db` に保存し上限 500（推奨）か、保存しない（止めると消える）か
-4. ポート: Mailpit の既定の 1025・8025（推奨）か、ほかの Mailpit とぶつからないように別の番号（例: 1925・8925）か
+1. Mailpit は 1 つだけ動かし、全ての slot とアプリで共有する。slot とアプリは `X-Tags`（例: `mypage, slot-1`）で見分ける
+2. ホスト名は `mail.kotlin-dashboard.yamashita109.com`。hosts の行は `127.0.0.1 mail.kotlin-dashboard.yamashita109.com`
+3. 保存する。dashboard の主の worktree の `var/mailpit/mailpit.db`、上限 500 件。git に入れない
+4. ポートは既定の 1025（SMTP）と 8025（Web）
