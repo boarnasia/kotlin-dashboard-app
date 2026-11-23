@@ -7,8 +7,8 @@
 
 ## 2. 文書
 
-- [ ] 2.1 `.env.example` の `CORE_DB_PATH` を slot 1 の共有の core.db にし、共有の意味・書かないときの振る舞い・slot ごとに変えること・引用符で囲まないことを書く
-- [ ] 2.2 README の「動かす」の手順と core.db の説明を、共有の core.db に合わせる
+- [x] 2.1 `.env.example` の `CORE_DB_PATH` を slot 1 の共有の core.db にし、共有の意味・書かないときの振る舞い・slot ごとに変えること・引用符で囲まないことを書く
+- [x] 2.2 README の「動かす」の手順と core.db の説明を、共有の core.db に合わせる
 
 ## 3. 確かめる
 

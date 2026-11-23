@@ -20,8 +20,8 @@ dashboard は lib/core に依存せず、[kotlin-cli-app](../kotlin-cli-app) の
 ## 動かす
 
 ```sh
-cp .env.example .env     # CORE_CLI_PATH と CORE_DB_PATH を直す。worktree ごとに LOCAL_SLOT を変える
-mkdir -p var             # 既定の CORE_DB_PATH（./var/core.db）のディレクトリ
+cp .env.example .env     # worktree ごとに LOCAL_SLOT と、CORE_DB_PATH の slot{N} を同じ番号に変える
+mkdir -p "$HOME/Library/Application Support/kotlin-sample/slot1"   # 共有の core.db のディレクトリ（slot 1）
 
 # 端末 1: api
 export JAVA_HOME=/opt/homebrew/opt/openjdk
@@ -45,7 +45,16 @@ slot ごとのポートとホスト名:
 
 `LOCAL_SLOT` は 1〜5 の 1 文字だけ。それ以外（`0`・`6`・`01` など）では、api も web も「LOCAL_SLOT は 1〜5 にしてください（今の値: …）」を出して起動しない。環境変数があれば `.env` より優先される。
 
-初めてのときは、CLI の画面で `db migrate` → `seed all` の順に実行する（`var/` のディレクトリは先に作っておく）。
+### core.db は slot ごとに 1 つ
+
+core.db は、同じ slot の mypage・admin・dashboard・CLI が共有する 1 つの DB（ADR 0003）。slot ごとに `~/Library/Application Support/kotlin-sample/slot{N}/core.db` に置き、各アプリの `.env` の `CORE_DB_PATH` にこのパスを書く。`.env.example` は slot 1 のパスにしてある。
+
+- `CORE_DB_PATH` を書かないと、そのアプリのリポジトリの `./var/core.db` になる。ほかのアプリとは別の DB なので、mypage で登録した会員が admin に見えない
+- 値は引用符で囲まない。`Application Support` の空白もそのまま書ける。`~/` はホームのディレクトリに展開する
+- アプリごとの DB（mypage.db・admin.db）は、今のまま各 worktree の `var/` に置く
+- api は起動したときに、使う core.db の絶対パスをログに 1 行出す（`core.db: /Users/.../kotlin-sample/slot1/core.db`）。共有できているかはここで確かめる
+
+初めての slot では、CLI の画面で `db migrate` → `seed all` の順に実行する。当てる先は共有の core.db なので、同じ slot の mypage・admin のどれかで済ませていれば要らない（`db status` で確かめる）。ディレクトリは先に作っておく。
 
 ## 画面
 
@@ -54,8 +63,8 @@ slot ごとのポートとホスト名:
 | 画面 | 中身 |
 | --- | --- |
 | スロット | 隣の 3 つのリポジトリの worktree を、`.env` の `LOCAL_SLOT` で slot（行）× アプリ（列）に並べる。api・web のポートと Caddy の待ち受けを TCP で確かめ、5 秒ごとに読み直す（タブが隠れている間は止める）。開く・DB を見る・URL のコピー・起動コマンドや worktree を作るコマンドのコピー。下に seed の代表のアカウントのコピー |
-| DB | slot を選び、worktree ごとの DB（mypage は core.db・mypage.db、admin は core.db・admin.db、dashboard は CLI が使う core.db）を読み取り専用で見る。列の名前で並べ替え（全ての行にかける）、この頁の行の絞り込み（`/`）、`↑↓` で行を移る、行の詳しい表示と JSON のコピー。パスワードとトークンのハッシュの列は隠す（表では `••••••`、詳しい表示では「（隠す）」） |
-| CLI | 対象の core.db を DB の一覧から選び、決めたコマンドだけをボタンで実行する。作り直して seed を入れる（`db reset --yes` → `seed all`、確認あり）・`db migrate`・`db status`・`db reset --yes`（確認あり）・`seed all`・会員・商品・注文・お知らせの一覧・公開中のお知らせ・在庫の履歴。一覧は seed の dashboard 用の管理者 `S-000006` で読む。対象のアプリの api が起動中なら警告を出す（止めはしない） |
+| DB | slot を選び、worktree ごとの DB（mypage は core.db・mypage.db、admin は core.db・admin.db、dashboard は CLI が使う core.db。core.db は slot の共有のファイル）を読み取り専用で見る。列の名前で並べ替え（全ての行にかける）、この頁の行の絞り込み（`/`）、`↑↓` で行を移る、行の詳しい表示と JSON のコピー。パスワードとトークンのハッシュの列は隠す（表では `••••••`、詳しい表示では「（隠す）」） |
+| CLI | 対象の core.db を DB の一覧から選び、決めたコマンドだけをボタンで実行する。作り直して seed を入れる（`db reset --yes` → `seed all`、確認あり）・`db migrate`・`db status`・`db reset --yes`（確認あり）・`seed all`・会員・商品・注文・お知らせの一覧・公開中のお知らせ・在庫の履歴。一覧は seed の dashboard 用の管理者 `S-000006` で読む。対象のアプリの api が起動中なら警告を出す（止めはしない。選んだ行のアプリだけを見るので、同じ共有の core.db を開いているほかのアプリの api が起動中でも警告は出ない） |
 | アカウント | seed の定義ファイルから、番号・メールアドレス・パスワード・権限・状態を出す。値を押すとコピーし、選んだ slot のログインの URL を開ける |
 | デモの手順 | `docs/kotlin-demo.md`（上原のメモの写し。原本が変わったら写し直す） |
 
@@ -72,7 +81,7 @@ slot ごとのポートとホスト名:
 | `GET /api/cli/commands`・`POST /api/cli/commands/{id}/runs` | CLI のコマンドの一覧と実行。本文の `target` に core の DB の ID を入れると、その core.db に対して実行する（省けば `.env` の `CORE_DB_PATH`） |
 | `GET /api/seed-accounts` | seed のアカウント |
 
-隣のリポジトリは、dashboard の主の worktree（git の共通のディレクトリを持つもの）の親のディレクトリから探す。ほかの worktree の slot と DB のパスは、その worktree の `.env` から求める（無ければ `./var/*.db`。環境変数での上書きは見えない）。
+隣のリポジトリは、dashboard の主の worktree（git の共通のディレクトリを持つもの）の親のディレクトリから探す。ほかの worktree の slot と DB のパスは、その worktree の `.env` から求める（無ければ `./var/*.db`。環境変数での上書きは見えない）。同じ slot のアプリが共有の core.db を指していれば、DB の一覧には同じファイルが行ごとに出る。
 
 ## 決めごと
 
