@@ -102,7 +102,7 @@ function SlotBadges({ view, n, mail, go }: { view: SlotsView; n: number; mail?: 
       {others.length > 0 ? (
         <span className="chip warn px-1.5 py-0.5 text-[11px] whitespace-normal" role="note" title={others.map((g) => `${appNames(g).join('・')}: ${g.path}`).join('\n')}>core.db が {others.length + 1} つに分かれています</span>
       ) : shared && shared.members.length > 1 ? (
-        <span className="chip px-1.5 py-0.5 text-[11px] whitespace-normal" title={shared.path}><DbIcon size={12} />core.db 共有 · {appNames(shared).length} アプリ</span>
+        <span className="chip items-start bg-hover px-1.5 py-0.5 text-[11px] whitespace-normal text-ink-2" title={shared.path}><span className="mt-0.5 shrink-0"><DbIcon size={12} /></span><span>core.db 共有 · {appNames(shared).length} アプリ</span></span>
       ) : null}
       {count !== undefined && (
         <button type="button" className={`chip mail px-1.5 py-0.5 text-[11px] ${count === 0 ? 'zero' : ''}`} title={`Mailpit の tag:slot-${n}`} onClick={() => go({ screen: 'mail', mailSlot: n })}>
