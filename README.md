@@ -134,7 +134,10 @@ Kotlin 試作の 3 つのアプリを、ポートではなくホスト名で分�
 
    ```sh
    docker compose -f ops/compose.yaml up -d
+   docker compose -f ops/compose.yaml ps   # caddy と mailpit が running になる
    ```
+
+   caddy が `Created` のままなら、127.0.0.1 の 80・443 をほかのものが使っている（[80・443 がぶつかるとき](#80443-がぶつかるとき)）
 
 ### 起動・停止・ログ
 
@@ -153,8 +156,21 @@ docker compose -f ops/compose.yaml exec -w /etc/caddy caddy caddy reload
 
 - サイトを足したときは、`sudo ops/hosts.sh` も実行する（ホスト名の一覧は Caddyfile から作る）
 - slot を 6 個以上にするときは、`ops/Caddyfile` にサイトを足し、`sudo ops/hosts.sh` を実行する
-- 80・443・1025・8025 をほかのもの（brew の Caddy・Mailpit、ほかの compose）が使っていると、`up` が止まる。先にそちらを止める（[古い手順から移る](#古い手順から移る)）
+- 80・443・1025・8025 をほかのもの（brew の Caddy・Mailpit、ほかの compose）が使っていると、そのコンテナが起動しない（[80・443 がぶつかるとき](#80443-がぶつかるとき)、brew のものは [古い手順から移る](#古い手順から移る)）
 - Mac で `lsof -nP -iTCP:443 -sTCP:LISTEN` を見ると、待ち受けているのは `caddy` ではなく Docker Desktop の `com.docker.backend`。dashboard の画面の「Caddy の待ち受け」もこの TCP を見ている
+
+### 80・443 がぶつかるとき
+
+127.0.0.1 の 80 と 443 をほかの Caddy などが使っていると、`up -d` で `Bind for 127.0.0.1:80 failed: port is already allocated` が出て、caddy のコンテナは `Created` のまま起動しない（mailpit は起動する）。同時には動かさず、Kotlin の Caddy を使う間はそちらを止める。
+
+```sh
+lsof -nP -iTCP:443 -sTCP:LISTEN                   # 待ち受けているもの（Docker なら com.docker.backend）
+docker ps --format '{{.Names}}\t{{.Ports}}'        # どのコンテナが 127.0.0.1:80・443 を公開しているか
+```
+
+手元の例: wp-main の compose の `wp-caddy` とぶつかる。`docker stop wp-caddy` で止めてから `docker compose -f ops/compose.yaml up -d`、戻すときは `docker compose -f ops/compose.yaml stop caddy` の後に `docker start wp-caddy`。
+
+ほかのものも `restart: unless-stopped` なら、`docker stop` で止めたままにしておけば、Docker Desktop を起動し直しても戻らない。
 
 ### 試すとき
 
