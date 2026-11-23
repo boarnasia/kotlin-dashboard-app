@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { apiGet, dbRowsPath, dbTablesPath, type DbTables, type SlotsView, type TableRows } from '../api'
-import { CloseIcon, CopyButton, CopyIcon, DbIcon, ErrorBox, NextIcon, PrevIcon, RefreshIcon } from '../components'
+import { CloseIcon, CopyButton, CopyIcon, DbIcon, ErrorBox, NextIcon, PrevIcon, RefreshIcon, WarnIcon } from '../components'
 import type { Route } from '../hash'
-import { APPS, findDb, selfCoreDb, SLOTS, worktreesIn } from '../slots'
+import { APPS, appNames, type CoreGroup, findDb, groupCore, selfCoreDb, slotCore, SLOTS, worktreesIn } from '../slots'
 
 const PAGE = 100
 const MASK = '••••••'
@@ -119,6 +119,14 @@ export function DbTab({ view, route, go }: Props) {
   if (!current) return <ErrorBox error={new Error('見せられる DB がありません。スロットの画面で worktree を確かめてください')} />
 
   const slot = current.wt.slot
+  const { shared, others } = slot
+    ? slotCore(view, slot)
+    : { shared: groupCore(current.wt.databases.filter((d) => d.kind === 'core').map((db) => ({ wt: current.wt, db })))[0] ?? null, others: [] as CoreGroup[] }
+  const coreRows: { group: CoreGroup; label: string; off: boolean }[] = [
+    ...(shared ? [{ group: shared, label: shared.members.length > 1 ? `slot ${slot} で共有` : `slot ${slot ?? '不正'} · ${appNames(shared).join('・')}`, off: false }] : []),
+    ...others.map((g) => ({ group: g, label: `slot ${slot} · ${appNames(g).join('・')} だけ別`, off: true })),
+  ]
+  const currentGroup = coreRows.find((r) => r.group.members.some((m) => m.db.id === current.db.id))?.group
   const open = (id: string, t?: string) => go({ screen: 'db', dbId: id, table: t })
   const pickSlot = (n: number) => {
     const list = worktreesIn(view, n).sort((a, b) => APPS.indexOf(a.app) - APPS.indexOf(b.app))
@@ -156,7 +164,32 @@ export function DbTab({ view, route, go }: Props) {
             </div>
           </div>
           <div className="flex flex-col gap-0.5" aria-label="DB の一覧">
+            {coreRows.map(({ group, label, off }) => (
+              <div key={group.realPath}>
+                <div className={`grp ${off ? 'off' : ''}`}>{label}</div>
+                <button
+                  type="button"
+                  className="src"
+                  aria-current={group.members.some((m) => m.db.id === current.db.id)}
+                  aria-label={`${appNames(group).join('・')} の core.db`}
+                  title={group.path}
+                  onClick={() => open(group.id, route.table)}
+                >
+                  <span className={off ? 'text-warn' : undefined}><DbIcon /></span>
+                  <span className="mono text-xs">core.db</span>
+                  {!group.members[0].db.exists && <span className="muted text-[11px]">無い</span>}
+                  <span className="who">
+                    {group.members.map((m) => (
+                      <span key={m.db.id} className={m.wt.api?.listening ? 'live' : undefined} title={m.wt.api?.listening ? `${m.wt.app} の api 起動中（${m.wt.api.port}）` : `${m.wt.app} の api 停止`}>
+                        {m.wt.app === 'dashboard' ? 'dash' : m.wt.app}
+                      </span>
+                    ))}
+                  </span>
+                </button>
+              </div>
+            ))}
             {(slot ? worktreesIn(view, slot) : [current.wt])
+              .filter((w) => w.databases.some((d) => d.kind !== 'core'))
               .sort((a, b) => APPS.indexOf(a.app) - APPS.indexOf(b.app))
               .map((w) => (
                 <div key={w.path}>
@@ -165,18 +198,35 @@ export function DbTab({ view, route, go }: Props) {
                     {w.app}
                     <span className="mono text-[10px] font-normal">{w.branch}</span>
                   </div>
-                  {w.databases.map((d) => (
+                  {w.databases.filter((d) => d.kind !== 'core').map((d) => (
                     <button key={d.id} type="button" className="src" aria-current={d.id === current.db.id} aria-label={`${w.app} の ${d.file}`} onClick={() => open(d.id, route.table)}>
                       <DbIcon />
                       <span className="mono text-xs">{d.file}</span>
                       <span className="muted ml-auto text-[11px]">
-                        {!d.exists ? '無い' : w.app === 'dashboard' && d.kind === 'core' ? 'CLI が使う' : d.kind === 'mypage' ? 'カート・セッション' : d.kind === 'admin' ? '監査・セッション' : ''}
+                        {!d.exists ? '無い' : d.kind === 'mypage' ? 'カート・セッション' : d.kind === 'admin' ? '監査・セッション' : ''}
                       </span>
                     </button>
                   ))}
                 </div>
               ))}
           </div>
+          {shared && others.map((g) => (
+            <div key={g.realPath} role="alert" className="flex flex-col gap-2">
+              <div className="note">
+                <WarnIcon size={14} />
+                <div className="min-w-0">
+                  <div className="font-semibold">slot {slot} の {appNames(g).join('・')} は、ほかのアプリと違う core.db を見ています</div>
+                  <div className="break-all">
+                    {appNames(g).join('・')}: <code title={g.path}>{g.path}</code>
+                    <br />
+                    ほか: <code title={shared.path}>{shared.path}</code>
+                  </div>
+                  <div className="mt-1.5">{appNames(g).join('・')} の <code>.env</code> の <code>CORE_DB_PATH</code> を、ほかと同じパスにしてください。</div>
+                </div>
+              </div>
+              <CopyButton className="btn self-start" value={`CORE_DB_PATH=${shared.path}`} title={`CORE_DB_PATH=${shared.path}`}><CopyIcon />直す行をコピー（CORE_DB_PATH=…）</CopyButton>
+            </div>
+          ))}
         </div>
 
         <div className="panel flex flex-col gap-2 p-3">
@@ -198,7 +248,7 @@ export function DbTab({ view, route, go }: Props) {
         <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2">
           <nav aria-label="場所" className="mono flex flex-wrap items-center gap-1.5 text-[13px]">
             <span className="muted">slot {slot ?? '不正'}</span><span className="muted">/</span>
-            <span className="muted">{current.wt.app}</span><span className="muted">/</span>
+            <span className="muted">{currentGroup && currentGroup.members.length > 1 ? '共有' : current.wt.app}</span><span className="muted">/</span>
             <span className="muted">{current.db.file}</span><span className="muted">/</span>
             <strong className="text-[15px]">{table ?? '—'}</strong>
           </nav>

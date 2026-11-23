@@ -1,5 +1,5 @@
 import { vi } from 'vitest'
-import { seedAccounts, slotsView } from './fixtures'
+import { mailList, seedAccounts, slotsView } from './fixtures'
 
 type Reply = { status?: number; body: unknown } | (() => Promise<{ status?: number; body: unknown }>)
 export type Call = { method: string; path: string; body: unknown }
@@ -18,6 +18,7 @@ const defaults: Record<string, Reply> = {
   'GET /api/settings': { body: okSettings },
   'GET /api/slots': () => Promise.resolve({ body: slotsView() }),
   'GET /api/seed-accounts': { body: seedAccounts },
+  'GET /api/mail/messages': () => Promise.resolve({ body: mailList() }),
 }
 
 /** fetch を差し替え、"GET /api/settings" のような鍵で返す値を決める。呼ばれた要求を calls に残す。 */

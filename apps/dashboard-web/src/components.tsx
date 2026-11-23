@@ -105,6 +105,7 @@ export const DbIcon = ({ size = 14 }: IconProps) =>
   svg(size, <><ellipse cx="8" cy="3.5" rx="5.5" ry="2" /><path d="M2.5 3.5v9c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2v-9" /><path d="M2.5 8c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2" /></>, '0 0 16 16', 1.4)
 export const BranchIcon = ({ size = 14 }: IconProps) =>
   svg(size, <><circle cx="4.5" cy="3.5" r="1.75" /><circle cx="4.5" cy="12.5" r="1.75" /><circle cx="11.5" cy="5.5" r="1.75" /><path d="M4.5 5.25v5.5M11.5 7.25c0 2.5-2 3-7 3.5" /></>)
+export const MailIcon = ({ size = 12 }: IconProps) => svg(size, <><rect x="1.5" y="3" width="13" height="10" rx="1.5" /><path d="m2 4 6 5 6-5" /></>, '0 0 16 16', 1.4)
 export const WarnIcon = ({ size = 16 }: IconProps) => svg(size, <><path d="M8 1.75 15 14H1z" /><path d="M8 6.5v3.5M8 11.75v.5" /></>)
 export const CloseIcon = ({ size = 12 }: IconProps) => svg(size, <path d="M3 3l6 6M9 3 3 9" />, '0 0 12 12', 1.6)
 export const PrevIcon = ({ size = 12 }: IconProps) => svg(size, <path d="M7.5 2.5 4 6l3.5 3.5" />, '0 0 12 12', 1.6)

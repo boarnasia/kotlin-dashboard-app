@@ -58,13 +58,14 @@ core.db は、同じ slot の mypage・admin・dashboard・CLI が共有する 1
 
 ## 画面
 
-ヘッダーの 5 つで切り替える。選んだ画面は URL のハッシュに残る（`#slots`・`#db/{DB の ID}/{表}`・`#cli`・`#accounts`・`#demo`。ハッシュが無ければスロット）。見た目は画面案に合わせ、文字（IBM Plex Sans JP・JetBrains Mono）は `@fontsource` から配るので、画面を開いても外に通信しない。
+ヘッダーの 6 つで切り替える。選んだ画面は URL のハッシュに残る（`#slots`・`#db/{DB の ID}/{表}`・`#cli`・`#mail/{slot}/{アプリ}/{メールの ID}`・`#accounts`・`#demo`。ハッシュが無ければスロット）。ヘッダーには Caddy（443）と Mailpit（1025・8025）の待ち受けを出す。見た目は画面案に合わせ、文字（IBM Plex Sans JP・JetBrains Mono）は `@fontsource` から配るので、画面を開いても外に通信しない。
 
 | 画面 | 中身 |
 | --- | --- |
-| スロット | 隣の 3 つのリポジトリの worktree を、`.env` の `LOCAL_SLOT` で slot（行）× アプリ（列）に並べる。api・web のポートと Caddy の待ち受けを TCP で確かめ、5 秒ごとに読み直す（タブが隠れている間は止める）。開く・DB を見る・URL のコピー・起動コマンドや worktree を作るコマンドのコピー。下に seed の代表のアカウントのコピー |
-| DB | slot を選び、worktree ごとの DB（mypage は core.db・mypage.db、admin は core.db・admin.db、dashboard は CLI が使う core.db。core.db は slot の共有のファイル）を読み取り専用で見る。列の名前で並べ替え（全ての行にかける）、この頁の行の絞り込み（`/`）、`↑↓` で行を移る、行の詳しい表示と JSON のコピー。パスワードとトークンのハッシュの列は隠す（表では `••••••`、詳しい表示では「（隠す）」） |
-| CLI | 対象の core.db を DB の一覧から選び、決めたコマンドだけをボタンで実行する。作り直して seed を入れる（`db reset --yes` → `seed all`、確認あり）・`db migrate`・`db status`・`db reset --yes`（確認あり）・`seed all`・会員・商品・注文・お知らせの一覧・公開中のお知らせ・在庫の履歴。一覧は seed の dashboard 用の管理者 `S-000006` で読む。対象のアプリの api が起動中なら警告を出す（止めはしない。選んだ行のアプリだけを見るので、同じ共有の core.db を開いているほかのアプリの api が起動中でも警告は出ない） |
+| スロット | 隣の 3 つのリポジトリの worktree を、`.env` の `LOCAL_SLOT` で slot（行）× アプリ（列）に並べる。api・web のポートと Caddy・Mailpit の待ち受けを TCP で確かめ、5 秒ごとに読み直す（タブが隠れている間は止める）。slot の見出しに、core.db を共有しているか（分かれていれば警告）と、その slot のメールの数（押すとメールの画面をその slot で開く）を出す。開く・DB を見る・URL のコピー・起動コマンドや worktree を作るコマンドのコピー。下に seed の代表のアカウントのコピー |
+| DB | slot を選び、worktree ごとの DB（mypage は core.db・mypage.db、admin は core.db・admin.db、dashboard は CLI が使う core.db）を読み取り専用で見る。同じファイル（実体のパスで比べる）を指す core.db は「slot N で共有」の 1 行にまとめ、指しているアプリと api が起動中かを札で出す。同じ slot でほかと違う core.db を指すアプリがあれば警告を出し、直す `CORE_DB_PATH=…` の行をコピーできる。列の名前で並べ替え（全ての行にかける）、この頁の行の絞り込み（`/`）、`↑↓` で行を移る、行の詳しい表示と JSON のコピー。パスワードとトークンのハッシュの列は隠す（表では `••••••`、詳しい表示では「（隠す）」） |
+| CLI | 対象の core.db を DB の一覧から選び、決めたコマンドだけをボタンで実行する。作り直して seed を入れる（`db reset --yes` → `seed all`、確認あり）・`db migrate`・`db status`・`db reset --yes`（確認あり）・`seed all`・会員・商品・注文・お知らせの一覧・公開中のお知らせ・在庫の履歴。一覧は seed の dashboard 用の管理者 `S-000006` で読む。同じファイルを指す core.db は 1 つの対象にまとめ、それを開いている mypage・admin の api が起動中なら全て警告に出す（止めはしない） |
+| メール | dashboard-api が Mailpit を読むだけで中継し、届いたメールを新しい順に出す。slot・アプリで絞る（件数つき）、件名・宛先・注文番号で絞る（`/`）、`↑↓` で移る。同じ Message-ID のメールには「同じ送信 ×N」。選んだメールの差出人・宛先・Message-ID・X-Tags・ジョブ（種類と対象の公開 ID）・本文（text）。ジョブのキー（内部 ID）はメールに無いので出さない。Mailpit が止まっていれば理由と起動のコマンドのコピーを出す。消す・送る・既読にする、はしない |
 | アカウント | seed の定義ファイルから、番号・メールアドレス・パスワード・権限・状態を出す。値を押すとコピーし、選んだ slot のログインの URL を開ける |
 | デモの手順 | `docs/kotlin-demo.md`（上原のメモの写し。原本が変わったら写し直す） |
 
@@ -75,13 +76,15 @@ core.db は、同じ slot の mypage・admin・dashboard・CLI が共有する 1
 | パス | 中身 |
 | --- | --- |
 | `GET /api/settings` | 設定（`CORE_CLI_PATH`・`CORE_DB_PATH`・`CORE_SEED_DIR`）の状態 |
-| `GET /api/slots` | 3 つのリポジトリの worktree（パス・ブランチ・slot・ポートの待ち受け・DB の ID とパス）、Caddy の待ち受け、警告（`DUPLICATE_SLOT`・`REPO_NOT_FOUND`・`GIT_FAILED`）。読むだけで、git の結果は 10 秒使い回す |
+| `GET /api/slots` | 3 つのリポジトリの worktree（パス・ブランチ・slot・ポートの待ち受け・DB の ID とパス）、DB の実体のパス）、Caddy と Mailpit（1025・8025）の待ち受け、警告（`DUPLICATE_SLOT`・`REPO_NOT_FOUND`・`GIT_FAILED`）。読むだけで、git の結果は 10 秒使い回す |
 | `GET /api/db/sources/{dbId}/tables` | その DB の表の一覧とファイルの大きさ・更新時刻。DB は `/api/slots` の ID だけで選ぶ（パスは受けない） |
 | `GET /api/db/sources/{dbId}/tables/{表}/rows` | 行（`limit`・`offset`・`sort`・`order`） |
 | `GET /api/cli/commands`・`POST /api/cli/commands/{id}/runs` | CLI のコマンドの一覧と実行。本文の `target` に core の DB の ID を入れると、その core.db に対して実行する（省けば `.env` の `CORE_DB_PATH`） |
 | `GET /api/seed-accounts` | seed のアカウント |
+| `GET /api/mail/messages` | Mailpit のメールの一覧（500 通まで、新しい順）と、タグから求めた slot・アプリ・種類・ジョブ。Mailpit の `GET /api/v1/messages` だけを読む |
+| `GET /api/mail/messages/{id}` | 1 通の X-Tags・Message-ID・本文（text）。既読にしない `GET /api/v1/message/{ID}/raw` を読んで解く（`/api/v1/message/{ID}` と `/view/{ID}.txt` は既読にするので使わない） |
 
-隣のリポジトリは、dashboard の主の worktree（git の共通のディレクトリを持つもの）の親のディレクトリから探す。ほかの worktree の slot と DB のパスは、その worktree の `.env` から求める（無ければ `./var/*.db`。環境変数での上書きは見えない）。同じ slot のアプリが共有の core.db を指していれば、DB の一覧には同じファイルが行ごとに出る。
+隣のリポジトリは、dashboard の主の worktree（git の共通のディレクトリを持つもの）の親のディレクトリから探す。ほかの worktree の slot と DB のパスは、その worktree の `.env` から求める（無ければ `./var/*.db`。環境変数での上書きは見えない）。Mailpit は `http://127.0.0.1:8025` に固定で（`.env` では変えない）、接続と応答はそれぞれ 1 秒で打ち切る。繋がらなければ 503 の `MAILPIT_UNREACHABLE`・`MAILPIT_TIMEOUT`、Mailpit のエラーは 502 の `MAILPIT_BAD_RESPONSE`。メールアドレスと本文はログに出さない。
 
 ## 決めごと
 

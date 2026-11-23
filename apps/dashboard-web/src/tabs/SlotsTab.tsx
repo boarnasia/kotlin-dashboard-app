@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { apiGet, type AppKey, type SeedAccountList, type SlotsView, type Worktree } from '../api'
-import { BranchIcon, CopyButton, CopyIcon, CopyValue, ErrorBox, ExternalIcon, LinkIcon, RefreshIcon, WarnIcon } from '../components'
+import type { MailState } from '../App'
+import { BranchIcon, CopyButton, CopyIcon, CopyValue, DbIcon, ErrorBox, ExternalIcon, LinkIcon, MailIcon, RefreshIcon, WarnIcon } from '../components'
 import type { Route } from '../hash'
-import { APPS, apiPortPattern, cellState, createCommand, shortPath, SLOTS, startCommand, STATE_LABEL, webPortPattern, worktreesIn } from '../slots'
+import { APPS, apiPortPattern, appNames, cellState, createCommand, shortPath, slotCore, SLOTS, startCommand, STATE_LABEL, webPortPattern, worktreesIn } from '../slots'
 
-type Props = { view: SlotsView | null; error: unknown; reload: () => void; go: (r: Route) => void }
+type Props = { view: SlotsView | null; error: unknown; reload: () => void; go: (r: Route) => void; mail?: MailState }
 
 const STATE_COLOR = { up: 'text-accent', partial: 'text-warn', down: 'text-muted' } as const
 
@@ -92,7 +93,27 @@ function QuickLogin() {
   )
 }
 
-export function SlotsTab({ view, error, reload, go }: Props) {
+/** core.db を共有しているか（分かれていれば警告）と、Mailpit の tag:slot-N の件数。 */
+function SlotBadges({ view, n, mail, go }: { view: SlotsView; n: number; mail?: MailState; go: Props['go'] }) {
+  const { shared, others } = slotCore(view, n)
+  const count = mail?.list?.messages.filter((m) => m.slot === n).length
+  return (
+    <div className="mt-1.5 flex flex-col items-start gap-1 max-md:mt-0 max-md:ml-auto max-md:flex-row max-md:flex-wrap max-md:justify-end">
+      {others.length > 0 ? (
+        <span className="chip warn px-1.5 py-0.5 text-[11px] whitespace-normal" role="note" title={others.map((g) => `${appNames(g).join('・')}: ${g.path}`).join('\n')}>core.db が {others.length + 1} つに分かれています</span>
+      ) : shared && shared.members.length > 1 ? (
+        <span className="chip px-1.5 py-0.5 text-[11px] whitespace-normal" title={shared.path}><DbIcon size={12} />core.db 共有 · {appNames(shared).length} アプリ</span>
+      ) : null}
+      {count !== undefined && (
+        <button type="button" className={`chip mail px-1.5 py-0.5 text-[11px] ${count === 0 ? 'zero' : ''}`} title={`Mailpit の tag:slot-${n}`} onClick={() => go({ screen: 'mail', mailSlot: n })}>
+          <MailIcon size={12} />メール {count}
+        </button>
+      )}
+    </div>
+  )
+}
+
+export function SlotsTab({ view, error, reload, go, mail }: Props) {
   const valid = view?.worktrees.filter((w) => w.slotValid) ?? []
   const used = SLOTS.filter((n) => worktreesIn(view, n).length > 0)
   const free = SLOTS.filter((n) => !used.includes(n))
@@ -133,7 +154,8 @@ export function SlotsTab({ view, error, reload, go }: Props) {
               <div role="rowheader" className="flex flex-[0_0_96px] flex-col justify-center gap-0.5 pl-0.5 max-md:flex-[1_0_100%] max-md:flex-row max-md:items-baseline max-md:gap-2">
                 <span className="text-[28px] leading-none font-bold tabular-nums">{n}</span>
                 <span className="muted text-xs">slot</span>
-                {view.self.slot === n && <span className="mt-1.5 self-start rounded bg-accent-soft px-1.5 text-[11px] font-semibold text-accent">この画面</span>}
+                {view.self.slot === n && <span className="mt-1.5 self-start rounded bg-accent-soft px-1.5 text-[11px] font-semibold text-accent max-md:mt-0 max-md:self-auto">この画面</span>}
+                <SlotBadges view={view} n={n} mail={mail} go={go} />
               </div>
               {APPS.map((app: AppKey) => {
                 const list = worktreesIn(view, n, app)

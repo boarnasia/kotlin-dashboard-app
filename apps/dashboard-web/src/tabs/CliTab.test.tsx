@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { CliRunResult } from '../api'
 import { fakeApi } from '../test/fakeApi'
-import { slotsView } from '../test/fixtures'
+import { ownCoreView, slotsView } from '../test/fixtures'
 import { CliTab } from './CliTab'
 
 const limit = { name: 'limit', kind: 'int', min: 1, max: 500, default: 50, required: false }
@@ -34,7 +34,7 @@ const result = (commandId: string, args: string[], output: CliRunResult['output'
 }
 const ok = (command: string, data: unknown = {}) => ({ contractVersion: 1, ok: true, command, data })
 
-function show(routes: Parameters<typeof fakeApi>[0] = {}, view = slotsView()) {
+function show(routes: Parameters<typeof fakeApi>[0] = {}, view = ownCoreView()) {
   const calls = fakeApi({ 'GET /api/cli/commands': { body: commands }, ...routes })
   render(<CliTab view={view} />)
   return calls
@@ -276,5 +276,28 @@ describe('CliTab', () => {
     const res = await screen.findByRole('region', { name: '直近の結果' })
     expect(within(res).getByLabelText('要約')).toHaveTextContent(/^currentVersion 7 · pendingCount 0$/)
     expect(within(res).getAllByText(path)).toHaveLength(1)
+  })
+
+  it('同じファイルを指す core.db は 1 つの対象にまとめ、既定で選び、開いている全ての api を警告する', async () => {
+    const calls = show({ 'POST /api/cli/commands/db-status/runs': result('db-status', ['db', 'status', '--json'], ok('db status')) }, slotsView())
+
+    const select = await screen.findByLabelText('対象の core.db')
+    expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'slot 1 の共有の core.db（mypage・admin・dashboard）（CLI の既定）', 'slot 2 の共有の core.db（mypage・admin）',
+    ])
+    expect(screen.getByText('/demo/shared/slot1/core.db', { selector: 'code' })).toBeInTheDocument()
+    const warn = screen.getByRole('status')
+    expect(warn).toHaveTextContent('この core.db を 2 つの api が開いています')
+    expect(warn).toHaveTextContent('mypage 8101')
+    expect(warn).toHaveTextContent('admin 8201')
+    await userEvent.click(screen.getByRole('button', { name: 'db status' }))
+    await screen.findByText('終了コード 0')
+    expect(posts(calls)[0].body).toEqual({ params: {} })
+
+    await userEvent.selectOptions(select, 'slot 2 の共有の core.db（mypage・admin）')
+    expect(screen.getByRole('status')).toHaveTextContent('admin の api が slot 2 で起動中です（8202）')
+    await userEvent.click(screen.getByRole('button', { name: 'db status' }))
+    await screen.findAllByText('終了コード 0')
+    expect(posts(calls)[1].body).toEqual({ params: {}, target: 'm2-core' })
   })
 })

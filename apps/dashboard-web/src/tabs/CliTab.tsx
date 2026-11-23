@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { apiGet, apiPost, type CliCommand, type CliRunResult, type SlotsView, type Worktree } from '../api'
+import { apiGet, apiPost, type CliCommand, type CliRunResult, type SlotsView } from '../api'
 import { Cell, ErrorBox, Table, WarnIcon } from '../components'
-import { APPS, selfCoreDb } from '../slots'
+import { appNames, type CoreGroup, coreGroups, liveApis } from '../slots'
 
 const GROUPS = [
   { id: 'flow', label: 'よく使う流れ' },
@@ -26,7 +26,7 @@ const SHOW: Record<string, { t: string; d: string }> = {
 }
 const show = (c: CliCommand) => SHOW[c.id] ?? { t: c.label, d: '' }
 
-type Target = { id: string; wt: Worktree; path: string; self: boolean }
+type Target = CoreGroup
 type Entry = {
   id: number
   command: CliCommand
@@ -37,20 +37,29 @@ type Entry = {
   error?: unknown
 }
 
+/** 同じファイルを指す core.db は 1 つの対象にする。dashboard 自身を含むもの、slot、アプリの順。 */
 function coreTargets(view: SlotsView | null): Target[] {
-  const list = (view?.worktrees ?? []).flatMap((wt) =>
-    wt.databases.filter((d) => d.kind === 'core').map((d) => ({ id: d.id, wt, path: d.path, self: wt.self })),
-  )
-  return list.sort((a, b) => Number(b.self) - Number(a.self) || (a.wt.slot ?? 9) - (b.wt.slot ?? 9) || APPS.indexOf(a.wt.app) - APPS.indexOf(b.wt.app))
+  const slotOf = (t: Target) => t.members[0].wt.slot ?? 9
+  return coreGroups(view).sort((a, b) => Number(b.self) - Number(a.self) || slotOf(a) - slotOf(b))
 }
 
-const targetLabel = (t: Target) =>
-  `${t.wt.slotValid ? `slot ${t.wt.slot}` : 'slot 不正'} · ${t.wt.app}${t.self ? '（CLI の既定）' : ''}${t.wt.branch && !t.self ? ` · ${t.wt.branch}` : ''}`
+const slotText = (t: Target) => {
+  const slots = [...new Set(t.members.map((m) => (m.wt.slotValid ? m.wt.slot : null)))]
+  return slots.length === 1 && slots[0] !== null ? `slot ${slots[0]}` : slots.every((n) => n !== null) ? `slot ${slots.join('・')}` : 'slot 不正'
+}
+
+const targetLabel = (t: Target) => {
+  if (t.members.length > 1) return `${slotText(t)} の共有の core.db（${appNames(t).join('・')}）${t.self ? '（CLI の既定）' : ''}`
+  const { wt } = t.members[0]
+  return `${slotText(t)} · ${wt.app}${t.self ? '（CLI の既定）' : ''}${wt.branch && !t.self ? ` · ${wt.branch}` : ''}`
+}
 
 const shortTarget = (e: Entry) => {
-  const t = e.result?.target
-  if (t) return `slot ${t.slot ?? '?'} · ${t.app}`
-  return e.target ? `slot ${e.target.wt.slot ?? '?'} · ${e.target.wt.app}` : ''
+  const t = e.target
+  if (t && t.members.length > 1) return `${slotText(t)} · 共有`
+  const r = e.result?.target
+  if (r) return `slot ${r.slot ?? '?'} · ${r.app}`
+  return t ? `${slotText(t)} · ${t.members[0].wt.app}` : ''
 }
 
 const isScalar = (v: unknown) => v === null || ['string', 'number', 'boolean'].includes(typeof v)
@@ -176,8 +185,8 @@ export function CliTab({ view }: { view: SlotsView | null }) {
   }, [])
 
   const targets = coreTargets(view)
-  const target = targets.find((t) => t.id === targetId) ?? targets.find((t) => t.id === selfCoreDb(view)?.db.id) ?? null
-  const runningApi = target && target.wt.app !== 'dashboard' && target.wt.api?.listening ? target.wt.api : null
+  const target = targets.find((t) => t.id === targetId) ?? targets.find((t) => t.self) ?? targets[0] ?? null
+  const live = target ? liveApis(target) : []
 
   const paramsFor = (c: CliCommand) =>
     Object.fromEntries(c.params.map((p) => [p.name, params[p.name] ?? '']).filter(([, v]) => v !== '')) as Record<string, string>
@@ -200,7 +209,7 @@ export function CliTab({ view }: { view: SlotsView | null }) {
     setShown(entry.id)
   }
 
-  const press = (command: CliCommand, p = paramsFor(command), t = target) =>
+  const press = (command: CliCommand, p = paramsFor(command), t: Target | null = target) =>
     command.requiresConfirm ? setConfirming({ command, params: p, target: t }) : run(command, p, t)
 
   if (error) return <ErrorBox error={error} />
@@ -237,10 +246,22 @@ export function CliTab({ view }: { view: SlotsView | null }) {
           {targets.map((t) => <option key={t.id} value={t.id}>{targetLabel(t)}</option>)}
         </select>
         <code className="muted min-w-0 flex-[1_1_320px] truncate" title={target?.path}>{target?.path ?? '（slot の一覧を読み込み中）'}</code>
-        {runningApi && target && (
+        {live.length === 1 && (
           <div role="status" className="warnbox basis-full">
             <WarnIcon />
-            <span>{target.wt.app} の api が slot {target.wt.slot} で起動中です（<code>{runningApi.port}</code>）。書き込むコマンドを実行すると、開いている画面のデータが変わります。</span>
+            <span>{live[0].app} の api が slot {live[0].slot} で起動中です（<code>{live[0].port}</code>）。書き込むコマンドを実行すると、開いている画面のデータが変わります。</span>
+          </div>
+        )}
+        {live.length > 1 && (
+          <div role="status" className="warnbox basis-full">
+            <WarnIcon />
+            <div>
+              <div className="font-semibold">この core.db を {live.length} つの api が開いています</div>
+              <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+                {live.map((a) => <span key={a.port} className="inline-flex items-center gap-1.5"><span className="dot on" aria-hidden="true" />{a.app} <code>{a.port}</code></span>)}
+              </div>
+              <div className="mt-1.5">書き込むコマンドを実行すると、開いている画面のデータが変わります。<code>db reset</code> の前に止めてください。</div>
+            </div>
           </div>
         )}
       </div>

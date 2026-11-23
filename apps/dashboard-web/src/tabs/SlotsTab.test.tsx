@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { SlotsView } from '../api'
 import { fakeApi } from '../test/fakeApi'
-import { slotsView, wt } from '../test/fixtures'
+import { mailList, ownCoreView, slotsView, wt } from '../test/fixtures'
 import { SlotsTab } from './SlotsTab'
 
 function show(view: SlotsView = slotsView()) {
@@ -143,5 +143,28 @@ describe('SlotsTab', () => {
     expect(path).toHaveAttribute('title', '/demo/repos/kotlin-mypage-app-wt/m2')
     expect(path).toHaveClass('truncate', 'min-w-0')
     expect(within(cell(1, 'mypage')).getByTestId('worktree-path')).toHaveTextContent(/^kotlin-mypage-app$/)
+  })
+
+  it('slot の見出しに core.db の共有とメールの数を出し、押すとメールの画面をその slot で開く', async () => {
+    fakeApi({})
+    const go = vi.fn()
+    const mail = { list: mailList(), error: null, down: false }
+    render(<SlotsTab view={slotsView()} error={null} reload={vi.fn()} go={go} mail={mail} />)
+
+    const s1 = screen.getByRole('rowheader', { name: /^1/ })
+    expect(s1).toHaveTextContent('core.db 共有 · 3 アプリ')
+    expect(screen.getByRole('rowheader', { name: /^2/ })).toHaveTextContent('core.db 共有 · 2 アプリ')
+    expect(screen.getByRole('rowheader', { name: /^2/ })).toHaveTextContent('メール 1')
+    await userEvent.click(within(s1).getByRole('button', { name: /メール 4/ }))
+    expect(go).toHaveBeenCalledWith({ screen: 'mail', mailSlot: 1 })
+  })
+
+  it('同じ slot で core.db が分かれていれば見出しに出し、Mailpit を読めなければメールの数を出さない', () => {
+    const view = ownCoreView()
+    fakeApi({})
+    render(<SlotsTab view={view} error={null} reload={vi.fn()} go={vi.fn()} mail={{ list: null, error: new Error('x'), down: true }} />)
+
+    expect(screen.getByRole('rowheader', { name: /^1/ })).toHaveTextContent('core.db が 3 つに分かれています')
+    expect(screen.queryByRole('button', { name: /メール/ })).toBeNull()
   })
 })

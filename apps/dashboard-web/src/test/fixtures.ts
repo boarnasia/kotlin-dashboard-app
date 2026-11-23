@@ -1,16 +1,20 @@
-import type { AppKey, SeedAccountList, SlotDb, SlotsView, Worktree } from '../api'
+import type { AppKey, MailList, MailSummary, SeedAccountList, SlotDb, SlotsView, Worktree } from '../api'
 
 const base = '/demo/repos'
 const ports = { mypage: 1, admin: 2, dashboard: 3 } as const
 
-type WtOpts = { branch?: string; slot?: number | null; slotRaw?: string; api?: boolean; web?: boolean; self?: boolean; main?: boolean; path?: string; sources?: Partial<Record<string, 'env' | 'default'>> }
+// core は既定で slot ごとの共有の core.db を指す（.env.example のとおり）。own で自分の worktree の var/core.db にする
+type WtOpts = { branch?: string; slot?: number | null; slotRaw?: string; api?: boolean; web?: boolean; self?: boolean; main?: boolean; path?: string; sources?: Partial<Record<string, 'env' | 'default'>>; core?: string; own?: boolean }
 
 export function wt(app: AppKey, id: string, o: WtOpts = {}): Worktree {
   const slot = o.slot === undefined ? 1 : o.slot
   const path = o.path ?? `${base}/kotlin-${app}-app${o.main === false || (o.branch && o.branch !== 'main') ? `-wt/${id}` : ''}`
   const kinds = app === 'mypage' ? ['core', 'mypage'] : app === 'admin' ? ['core', 'admin'] : ['core']
+  const sharedCore = o.core ?? (o.own || slot === null ? undefined : `/demo/shared/slot${slot}/core.db`)
   const databases: SlotDb[] = kinds.map((k) => ({
-    id: `${id}-${k}`, kind: k as SlotDb['kind'], file: `${k}.db`, path: `${path}/var/${k}.db`,
+    id: `${id}-${k}`, kind: k as SlotDb['kind'], file: `${k}.db`,
+    path: k === 'core' && sharedCore ? sharedCore : `${path}/var/${k}.db`,
+    realPath: k === 'core' && sharedCore ? sharedCore : `${path}/var/${k}.db`,
     source: o.sources?.[k] ?? 'env', exists: true, modifiedAt: '2026-11-22T05:02:11.000Z',
   }))
   return {
@@ -29,6 +33,7 @@ export function slotsView(over: Partial<SlotsView> = {}): SlotsView {
     checkedAt: new Date().toISOString(),
     self: { app: 'dashboard', slot: 1, worktreePath: `${base}/kotlin-dashboard-app` },
     caddy: { port: 443, listening: true },
+    mailpit: { smtp: { port: 1025, listening: true }, web: { port: 8025, listening: true } },
     apps: (['mypage', 'admin', 'dashboard'] as AppKey[]).map((app, i) => ({ app, number: i + 1, repo: `kotlin-${app}-app`, repoPath: `${base}/kotlin-${app}-app`, found: true })),
     worktrees: [
       wt('mypage', 'm1'),
@@ -53,4 +58,50 @@ export const seedAccounts: SeedAccountList = {
     { displayNumber: 'M-000001', email: 'member01@example.com', name: '青木 一郎', password: 'demo-pass-101', status: 'active', suspendReason: null },
     { displayNumber: 'M-000010', email: 'member10@example.com', name: '佐藤 葵', password: 'demo-pass-110', status: 'suspended', suspendReason: 'テスト用に停止' },
   ],
+}
+
+export function mail(id: string, o: Partial<MailSummary> & { at?: string } = {}): MailSummary {
+  const kind = o.kind === undefined ? 'member-registered' : o.kind
+  const slot = o.slot === undefined ? 1 : o.slot
+  const app = o.app === undefined ? 'mypage' : o.app
+  const publicId = `${id}0000-0000-4000-8000-000000000000`.slice(0, 36)
+  return {
+    id,
+    receivedAt: o.at ?? new Date().toISOString(),
+    subject: kind === 'order-placed' ? '【Kotlin sample】ご注文を受け付けました（O-000016）' : '【Kotlin sample】会員登録が完了しました',
+    from: { name: '', address: 'no-reply@kotlin-sample.invalid' },
+    to: [{ name: '', address: 'hanako.test@example.com' }],
+    messageId: `${kind}.${publicId}@kotlin-sample.invalid`,
+    tags: [app, slot ? `slot-${slot}` : null, kind].filter((t): t is string => !!t),
+    slot, app, kind,
+    job: kind ? { type: `${kind}-mail`, targetPublicId: publicId } : null,
+    ...o,
+  }
+}
+
+/** 新しい順。slot 1 に 3 通（うち 2 通は同じ Message-ID）、slot 2 に 1 通。 */
+export function mailList(): MailList {
+  const now = Date.now()
+  const at = (min: number) => new Date(now - min * 60_000).toISOString()
+  const dup = mail('dup1', { at: at(16), to: [{ name: '', address: 'taro.demo@example.com' }] })
+  const messages = [
+    mail('m1', { at: at(2), kind: 'order-placed' }),
+    mail('m2', { at: at(3) }),
+    dup,
+    { ...dup, id: 'dup2', receivedAt: at(18) },
+    mail('s2', { at: at(60 * 7), slot: 2, kind: 'order-placed', subject: '【Kotlin sample】ご注文を受け付けました（O-000003）', to: [{ name: '', address: 'points.check@example.com' }] }),
+  ]
+  return { total: messages.length, messages }
+}
+
+/** share-core-db-per-slot の前の形。各アプリが自分の worktree の var/core.db を見る。 */
+export function ownCoreView(over: Partial<SlotsView> = {}): SlotsView {
+  const v = slotsView(over)
+  return {
+    ...v,
+    worktrees: v.worktrees.map((w) => ({
+      ...w,
+      databases: w.databases.map((d) => (d.kind === 'core' ? { ...d, path: `${w.path}/var/core.db`, realPath: `${w.path}/var/core.db` } : d)),
+    })),
+  }
 }

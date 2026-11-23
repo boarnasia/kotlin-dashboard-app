@@ -22,11 +22,12 @@ afterEach(() => {
 })
 
 describe('App', () => {
-  it('ハッシュが無ければスロットを開き、ヘッダーの 5 つで切り替えてハッシュに残す', async () => {
+  it('ハッシュが無ければスロットを開き、ヘッダーの 6 つで切り替えてハッシュに残す', async () => {
     fakeApi({ 'GET /api/cli/commands': { body: { items: [] } } })
     render(<App />)
 
-    expect(within(nav()).getAllByRole('link').map((a) => a.textContent)).toEqual(['スロット', 'DB', 'CLI', 'アカウント', 'デモの手順'])
+    await within(nav()).findByText('5')
+    expect(within(nav()).getAllByRole('link').map((a) => a.textContent)).toEqual(['スロット', 'DB', 'CLI', 'メール5', 'アカウント', 'デモの手順'])
     expect(current()).toHaveTextContent('スロット')
     expect(await screen.findByRole('heading', { level: 1, name: 'スロット' })).toBeInTheDocument()
 
@@ -53,13 +54,14 @@ describe('App', () => {
     expect(current()).toHaveTextContent('スロット')
   })
 
-  it('ヘッダーに自分の slot と Caddy の待ち受けを出す', async () => {
+  it('ヘッダーに自分の slot と Caddy と Mailpit の待ち受けを出す', async () => {
     fakeApi({ 'GET /api/slots': { body: slotsView({ caddy: { port: 443, listening: false }, self: { app: 'dashboard', slot: 2, worktreePath: '/x' } }) } })
     render(<App />)
 
     expect(await screen.findByText('slot 2', { selector: 'span[title]' })).toBeInTheDocument()
-    const caddy = screen.getByLabelText('Caddy')
+    const caddy = screen.getByLabelText('待ち受け')
     expect(caddy).toHaveTextContent('Caddy 443 は待ち受けていません')
+    expect(caddy).toHaveTextContent('Mailpit 1025 · 8025')
     expect(caddy).toHaveTextContent('秒前に確認')
   })
 
@@ -138,5 +140,12 @@ describe('App', () => {
     const html = readFileSync('index.html', 'utf8')
     expect(html).toContain('<link rel="icon" type="image/svg+xml" href="/favicon.svg" />')
     expect(readFileSync('public/favicon.svg', 'utf8')).toContain('#1F4FD1')
+  })
+
+  it('Mailpit を止めていればヘッダーに停止と出す', async () => {
+    fakeApi({ 'GET /api/slots': { body: slotsView({ mailpit: { smtp: { port: 1025, listening: false }, web: { port: 8025, listening: false } } }) } })
+    render(<App />)
+
+    expect(await screen.findByText('Mailpit 停止')).toBeInTheDocument()
   })
 })

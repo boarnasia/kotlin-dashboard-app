@@ -96,7 +96,7 @@ export type AppKey = 'mypage' | 'admin' | 'dashboard'
 export type DbKind = 'core' | 'mypage' | 'admin'
 export type DbSource = 'env' | 'default'
 export type PortState = { port: number; listening: boolean }
-export type SlotDb = { id: string; kind: DbKind; file: string; path: string; source: DbSource; exists: boolean; modifiedAt: string | null }
+export type SlotDb = { id: string; kind: DbKind; file: string; path: string; realPath: string; source: DbSource; exists: boolean; modifiedAt: string | null }
 export type Worktree = {
   app: AppKey; path: string; exists: boolean; main: boolean; self: boolean
   branch: string | null; head: string | null
@@ -109,6 +109,7 @@ export type SlotsView = {
   checkedAt: string
   self: { app: 'dashboard'; slot: number; worktreePath: string }
   caddy: PortState
+  mailpit: { smtp: PortState; web: PortState }
   apps: { app: AppKey; number: number; repo: string; repoPath: string; found: boolean }[]
   worktrees: Worktree[]
   warnings: SlotWarning[]
@@ -130,3 +131,16 @@ export type SeedStaff = {
 }
 export type SeedUser = { displayNumber: string; email: string; name: string; password: string; status: string; suspendReason: string | null }
 export type SeedAccountList = { dir: string; notes: string[]; staff: SeedStaff[]; users: SeedUser[] }
+
+export type MailAddress = { name: string; address: string }
+export type MailJob = { type: string; targetPublicId: string | null }
+export type MailSummary = {
+  id: string; receivedAt: string | null; subject: string
+  from: MailAddress | null; to: MailAddress[]; messageId: string | null; tags: string[]
+  slot: number | null; app: AppKey | null; kind: string | null; job: MailJob | null
+}
+export type MailList = { total: number; messages: MailSummary[] }
+export type MailDetail = { id: string; xTags: string | null; messageId: string | null; text: string | null }
+
+export const MAILPIT_DOWN_CODES = ['MAILPIT_UNREACHABLE', 'MAILPIT_TIMEOUT', 'MAILPIT_BAD_RESPONSE']
+export const MAILPIT_URL = 'https://mail.kotlin-dashboard.yamashita109.com/'

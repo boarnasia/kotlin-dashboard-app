@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError, apiGet, type SettingsResponse, type SlotsView } from './api'
+import { ApiError, apiGet, MAILPIT_DOWN_CODES, type MailList, type SettingsResponse, type SlotsView } from './api'
 import { Dot, ErrorBox, Logo, WarnIcon } from './components'
 import { formatHash, parseHash, SCREENS, type Route } from './hash'
 import { ago } from './slots'
@@ -7,6 +7,7 @@ import { AccountsTab } from './tabs/AccountsTab'
 import { CliTab } from './tabs/CliTab'
 import { DbTab } from './tabs/DbTab'
 import { DemoTab } from './tabs/DemoTab'
+import { MailTab } from './tabs/MailTab'
 import { SlotsTab } from './tabs/SlotsTab'
 
 const STATUS_LABEL = { missing: '未設定', not_found: '見つからない', ok: '使える' } as const
@@ -41,29 +42,8 @@ function SettingsBanner() {
   )
 }
 
-/** スロットの画面が見えていて、ブラウザのタブも見えている間だけ 5 秒ごとに読み直す。 */
-function useSlots(polling: boolean, screenKey: string) {
-  const [view, setView] = useState<SlotsView | null>(null)
-  const [error, setError] = useState<unknown>(null)
-  const inFlight = useRef(false)
-
-  const load = useCallback(async () => {
-    if (inFlight.current) return
-    inFlight.current = true
-    try {
-      setView(await apiGet<SlotsView>('/api/slots'))
-      setError(null)
-    } catch (e) {
-      setError(e)
-    } finally {
-      inFlight.current = false
-    }
-  }, [])
-
-  useEffect(() => {
-    load()
-  }, [load, screenKey])
-
+/** 画面が見えていて、ブラウザのタブも見えている間だけ 5 秒ごとに読み直す。隠れている間は止め、見えたらすぐ読む。 */
+function useVisiblePolling(polling: boolean, load: () => void) {
   useEffect(() => {
     if (!polling) return
     let timer: ReturnType<typeof setInterval> | undefined
@@ -86,8 +66,64 @@ function useSlots(polling: boolean, screenKey: string) {
       document.removeEventListener('visibilitychange', onVisibility)
     }
   }, [polling, load])
+}
+
+function useSlots(polling: boolean, screenKey: string) {
+  const [view, setView] = useState<SlotsView | null>(null)
+  const [error, setError] = useState<unknown>(null)
+  const inFlight = useRef(false)
+
+  const load = useCallback(async () => {
+    if (inFlight.current) return
+    inFlight.current = true
+    try {
+      setView(await apiGet<SlotsView>('/api/slots'))
+      setError(null)
+    } catch (e) {
+      setError(e)
+    } finally {
+      inFlight.current = false
+    }
+  }, [])
+
+  useEffect(() => {
+    load()
+  }, [load, screenKey])
+
+  useVisiblePolling(polling, load)
 
   return { view, error, load }
+}
+
+export type MailState = { list: MailList | null; error: unknown; down: boolean }
+
+/** ヘッダーの件数・スロットの見出し・メールの画面が同じ一覧を使う。スロットを読み直したときにも読む。 */
+function useMail(polling: boolean, screenKey: string, slotsCheckedAt: string | undefined): MailState {
+  const [list, setList] = useState<MailList | null>(null)
+  const [error, setError] = useState<unknown>(null)
+  const inFlight = useRef(false)
+
+  const load = useCallback(async () => {
+    if (inFlight.current) return
+    inFlight.current = true
+    try {
+      setList(await apiGet<MailList>('/api/mail/messages'))
+      setError(null)
+    } catch (e) {
+      setError(e)
+    } finally {
+      inFlight.current = false
+    }
+  }, [])
+
+  useEffect(() => {
+    load()
+  }, [load, screenKey, slotsCheckedAt])
+
+  useVisiblePolling(polling, load)
+
+  const down = error instanceof ApiError && MAILPIT_DOWN_CODES.includes(error.code)
+  return { list: error ? null : list, error, down }
 }
 
 function useNow(ms = 1000) {
@@ -102,6 +138,8 @@ function useNow(ms = 1000) {
 export function App() {
   const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash))
   const { view, error, load } = useSlots(route.screen === 'slots', route.screen)
+  const mail = useMail(route.screen === 'mail', route.screen, view?.checkedAt)
+  const mailpitUp = !!view && view.mailpit.smtp.listening && view.mailpit.web.listening
   const now = useNow()
 
   useEffect(() => {
@@ -143,14 +181,19 @@ export function App() {
                 }}
               >
                 {s.label}
+                {s.id === 'mail' && <span className="n ml-1.5">{mail.list ? mail.list.total : '—'}</span>}
               </a>
             ))}
           </nav>
           {view && (
-            <div className="flex items-center gap-3.5 pb-2 text-xs whitespace-nowrap text-muted sm:pb-0" aria-label="Caddy">
+            <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 pb-2 text-xs whitespace-nowrap text-muted sm:pb-0" aria-label="待ち受け">
               <span className="inline-flex items-center gap-1.5">
                 <Dot on={view.caddy.listening} />
                 {view.caddy.listening ? 'Caddy 443 待受中' : 'Caddy 443 は待ち受けていません'}
+              </span>
+              <span className="inline-flex items-center gap-1.5" title={`SMTP 127.0.0.1:${view.mailpit.smtp.port}（${view.mailpit.smtp.listening ? '待受中' : '停止'}）· 画面 127.0.0.1:${view.mailpit.web.port}（${view.mailpit.web.listening ? '待受中' : '停止'}）`}>
+                <Dot on={mailpitUp} />
+                {mailpitUp ? `Mailpit ${view.mailpit.smtp.port} · ${view.mailpit.web.port}` : view.mailpit.smtp.listening || view.mailpit.web.listening ? 'Mailpit 一部だけ' : 'Mailpit 停止'}
               </span>
               <span>{ago(view.checkedAt, now)}</span>
             </div>
@@ -160,9 +203,10 @@ export function App() {
       <main className="mx-auto flex min-w-0 max-w-[1360px] flex-col gap-4 px-4 pt-5 pb-12 sm:px-6">
         <SettingsBanner />
         {error != null && !view && <ErrorBox error={error} />}
-        {route.screen === 'slots' && <SlotsTab view={view} error={error} reload={load} go={go} />}
+        {route.screen === 'slots' && <SlotsTab view={view} error={error} reload={load} go={go} mail={mail} />}
         {route.screen === 'db' && <DbTab view={view} route={route} go={go} />}
         {route.screen === 'cli' && <CliTab view={view} />}
+        {route.screen === 'mail' && <MailTab view={view} mail={mail} route={route} go={go} />}
         {route.screen === 'accounts' && <AccountsTab view={view} />}
         {route.screen === 'demo' && <DemoTab />}
       </main>

@@ -80,3 +80,45 @@ export function ago(iso: string | null | undefined, now: number): string {
   const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000))
   return s < 60 ? `${s} 秒前に確認` : `${Math.round(s / 60)} 分前に確認`
 }
+
+export type CoreMember = { wt: Worktree; db: SlotDb }
+/** 実体のパスが同じ core の DB の組。id は CLI と DB の画面で選ぶときに使う（dashboard 自身を含めばそれ）。 */
+export type CoreGroup = { realPath: string; path: string; members: CoreMember[]; id: string; self: boolean }
+
+const byApp = (a: CoreMember, b: CoreMember) => APPS.indexOf(a.wt.app) - APPS.indexOf(b.wt.app) || (a.wt.slot ?? 9) - (b.wt.slot ?? 9)
+
+export function groupCore(members: CoreMember[]): CoreGroup[] {
+  const map = new Map<string, CoreMember[]>()
+  for (const m of members) map.set(m.db.realPath, [...(map.get(m.db.realPath) ?? []), m])
+  return [...map.entries()].map(([realPath, list]) => {
+    const sorted = [...list].sort(byApp)
+    const self = sorted.find((m) => m.wt.self)
+    const first = self ?? sorted[0]
+    return { realPath, path: first.db.path, members: sorted, id: first.db.id, self: !!self }
+  })
+}
+
+const coreOf = (wts: Worktree[]): CoreMember[] =>
+  wts.flatMap((wt) => wt.databases.filter((d) => d.kind === 'core').map((db) => ({ wt, db })))
+
+/** CLI の対象。slot をまたいでも同じファイルなら 1 つにする。 */
+export function coreGroups(view: SlotsView | null): CoreGroup[] {
+  return groupCore(coreOf(view?.worktrees ?? []))
+}
+
+/**
+ * slot の core.db を、多いほう（同じ数なら dashboard を含むほう）を共有とし、ほかを「だけ別」とする。
+ * 共有にしたつもりで 1 つのアプリだけ .env を直し忘れた、を見つけるため。
+ */
+export function slotCore(view: SlotsView | null, slot: number): { shared: CoreGroup | null; others: CoreGroup[] } {
+  const groups = groupCore(coreOf(worktreesIn(view, slot)))
+  const rank = (g: CoreGroup) => g.members.length * 10 + (g.members.some((m) => m.wt.app === 'dashboard') ? 1 : 0)
+  const sorted = [...groups].sort((a, b) => rank(b) - rank(a) || byApp(a.members[0], b.members[0]))
+  return { shared: sorted[0] ?? null, others: sorted.slice(1) }
+}
+
+export const appNames = (g: CoreGroup) => [...new Set(g.members.map((m) => m.wt.app))]
+
+/** mypage と admin の api だけを見る。dashboard は画面を開いたときに読むだけで、開きっぱなしにしない。 */
+export const liveApis = (g: CoreGroup) =>
+  g.members.filter((m) => m.wt.app !== 'dashboard' && m.wt.api?.listening).map((m) => ({ app: m.wt.app, slot: m.wt.slot, port: m.wt.api!.port }))

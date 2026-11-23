@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { App } from '../App'
-import { slotsView } from '../test/fixtures'
+import { ownCoreView, slotsView, wt } from '../test/fixtures'
 import { DbTab } from './DbTab'
 import { fakeApi } from '../test/fakeApi'
 
@@ -30,6 +30,7 @@ const staffRows = (offset: number, extra: Record<string, unknown> = {}) => ({
   },
 })
 const routes = {
+  'GET /api/slots': () => Promise.resolve({ body: ownCoreView() }),
   'GET /api/db/sources/d1-core/tables': tables('d1-core', 'dashboard', 'core', ['member', 'order_line', 'orders', 'staff']),
   'GET /api/db/sources/d1-core/tables/member/rows': { body: { table: 'member', columns: staffCols.slice(0, 2), total: 0, limit: 100, offset: 0, sort: { column: null, order: 'asc' }, rows: [] } },
   'GET /api/db/sources/d1-core/tables/staff/rows?limit=100&offset=0': staffRows(0),
@@ -72,7 +73,7 @@ describe('DbTab', () => {
     await openDb('#db')
 
     const dbs = await screen.findByLabelText('DB の一覧')
-    expect(within(dbs).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['mypage の core.db', 'mypage の mypage.db', 'admin の core.db', 'admin の admin.db', 'dashboard の core.db'])
+    expect(within(dbs).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['dashboard の core.db', 'mypage の core.db', 'admin の core.db', 'mypage の mypage.db', 'admin の admin.db'])
     await userEvent.click(within(dbs).getByRole('button', { name: 'admin の admin.db' }))
 
     const list = screen.getByLabelText('表の一覧')
@@ -256,5 +257,38 @@ describe('DbTab', () => {
     expect(css).toContain('grid-template-columns: fit-content(160px) minmax(0, 1fr) 28px')
     expect(css).toMatch(/\.kv \.k \{[^}]*white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 160px;/)
     expect(css).not.toMatch(/table\.grid\b/)
+  })
+
+  it('同じ slot で同じファイルを指す core.db は 1 行にまとめ、アプリと起動中の api を札で出す', async () => {
+    window.location.hash = '#db'
+    fakeApi({ ...routes, 'GET /api/slots': () => Promise.resolve({ body: slotsView() }) })
+    render(<App />)
+
+    const dbs = await screen.findByLabelText('DB の一覧')
+    expect(within(dbs).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['mypage・admin・dashboard の core.db', 'mypage の mypage.db', 'admin の admin.db'])
+    expect(dbs).toHaveTextContent('slot 1 で共有')
+    const shared = within(dbs).getByRole('button', { name: 'mypage・admin・dashboard の core.db' })
+    expect(shared).toHaveAttribute('aria-current', 'true')
+    expect(within(shared).getByText('mypage')).toHaveClass('live')
+    expect(within(shared).getByText('dash')).toHaveClass('live')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('同じ slot でほかと違う core.db を指すアプリを警告し、直す行をコピーする', async () => {
+    const user = userEvent.setup()
+    const view = slotsView()
+    view.worktrees = view.worktrees.map((w) => (w.app === 'admin' && w.slot === 2 ? wt('admin', 'a2', { branch: 'fix/order-search', slot: 2, api: true, web: false, own: true }) : w))
+    window.location.hash = '#db/m2-core'
+    fakeApi({ ...routes, 'GET /api/slots': () => Promise.resolve({ body: view }), 'GET /api/db/sources/m2-core/tables': tables('m2-core', 'mypage', 'core', []) })
+    render(<App />)
+
+    const dbs = await screen.findByLabelText('DB の一覧')
+    expect(dbs).toHaveTextContent('slot 2 · mypage')
+    expect(dbs).toHaveTextContent('slot 2 · admin だけ別')
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent('slot 2 の admin は、ほかのアプリと違う core.db を見ています')
+    expect(alert).toHaveTextContent('/demo/repos/kotlin-admin-app-wt/a2/var/core.db')
+    await user.click(within(alert).getByRole('button', { name: /直す行をコピー/ }))
+    expect(await navigator.clipboard.readText()).toBe('CORE_DB_PATH=/demo/shared/slot2/core.db')
   })
 })
