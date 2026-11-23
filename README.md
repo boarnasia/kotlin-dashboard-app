@@ -1,3 +1,98 @@
+# Kotlin の EC サイトの試作
+
+架空の EC サイトを、Kotlin と Spring Boot で 5 つのリポジトリに分けて作った試作です。会員のサイト・管理サイト・共通のライブラリ・CLI と、それらを手元で動かすための開発用の dashboard からなります。製品にはしません。データは全て架空です。
+
+このリポジトリ（kotlin-dashboard-app）が全体の入口です。
+
+- **機能の説明（スクリーンショット付き）**: [kotlin-core-app の docs/features.md](https://github.com/boarnasia/kotlin-core-app/blob/main/docs/features.md)。インストールしなくても、何ができるかが画面で分かります
+- **環境の作り方（Mac）**: [docs/setup.md](docs/setup.md)
+
+| リポジトリ | 中身 |
+| --- | --- |
+| [kotlin-core-app](https://github.com/boarnasia/kotlin-core-app) | 共通のライブラリ（lib/core）。core.db（SQLite）と、会員・管理者・商品と在庫・注文・お知らせ・ジョブ・メールのドメイン。Spring に依存しない |
+| [kotlin-cli-app](https://github.com/boarnasia/kotlin-cli-app) | 管理用の CLI（`core-cli`）。core.db のマイグレーション・seed・各ドメインの操作。全てのコマンドが `--json` と終了コードを持つ |
+| [kotlin-mypage-app](https://github.com/boarnasia/kotlin-mypage-app) | 会員のサイト（mypage）。会員登録・ログイン・商品・カート・注文・お知らせ。メールを送るジョブの Worker を持つ |
+| [kotlin-admin-app](https://github.com/boarnasia/kotlin-admin-app) | 管理サイト（admin）。会員・注文（キャンセルの承認）・商品と在庫・お知らせ・管理者と権限・操作ログ |
+| kotlin-dashboard-app（ここ） | 手元の開発環境の dashboard と、入口の Caddy・メールを受ける Mailpit の設定 |
+
+## 全体の関係
+
+```mermaid
+flowchart LR
+  browser["ブラウザ"] -->|"https://local{N}.kotlin-*.yamashita109.com"| caddy["Caddy<br/>(Docker Compose)"]
+  caddy --> mypage["mypage<br/>api + web"]
+  caddy --> admin["admin<br/>api + web"]
+  caddy --> dash["dashboard<br/>api + web"]
+
+  subgraph slot["slot N（worktree ごとの環境）"]
+    mypage
+    admin
+    dash
+    coredb[("core.db<br/>SQLite・slot ごとに 1 つ")]
+  end
+
+  core["lib/core<br/>(kotlin-core-app)"] -. composite build .-> mypage
+  core -. composite build .-> admin
+  core -. composite build .-> cli["core-cli<br/>(kotlin-cli-app)"]
+
+  mypage -->|"業務 + ジョブの登録"| coredb
+  admin --> coredb
+  cli -->|"migrate・seed"| coredb
+  dash -->|"core-cli --json"| cli
+  dash -. "読み取り専用" .-> coredb
+
+  mypage -->|"ジョブの Worker が SMTP で送る"| mailpit["Mailpit<br/>(Docker Compose)"]
+  dash -->|"読むだけ"| mailpit
+```
+
+- core.db は、同じ slot の mypage・admin・CLI・dashboard が同時に開く 1 つの SQLite のファイル。アプリごとのセッションなどは mypage.db・admin.db に分ける
+- mypage と admin と CLI は、lib/core を composite build（`includeBuild("../kotlin-core-app")`）で取り込む。dashboard は lib/core に依存せず、CLI を `--json` で呼ぶ
+- メールは、業務と同じトランザクションで core.db に積んだジョブを、mypage-api の中の Worker が送る。送り先は手元の Mailpit だけで、実際のメールは送らない
+- slot（1〜5）ごとにポート・ホスト名・core.db が分かれ、git の worktree ごとに別の環境を立ち上げられる
+
+## 画面
+
+| | |
+| --- | --- |
+| ![dashboard のスロットの画面](docs/images/dashboard-slots.png) | ![dashboard のメールの画面](docs/images/dashboard-mail.png) |
+| dashboard のスロット: 3 つのアプリの worktree を slot ごとに並べ、起動しているかと、core.db を共有しているかを出す | dashboard のメール: Mailpit に届いたメールを slot とアプリで絞り、同じ送信の 2 通目に印を付ける |
+| ![mypage のトップ](docs/images/mypage-top.png) | ![admin の会員の一覧](docs/images/admin-members.png) |
+| mypage のトップ: 新着のお知らせと公開中の商品 | admin の会員の一覧（seed の管理者 S-000001 でログイン） |
+
+ほかの画面（DB・CLI・mypage のカートと注文・admin の注文と権限など）は [機能の説明](https://github.com/boarnasia/kotlin-core-app/blob/main/docs/features.md) にあります。
+
+## 使った技術
+
+理由は各リポジトリの design.md（`openspec/changes/archive/`）と README の記録から拾っています。
+
+| 技術 | 使ったところと、決めたこと・理由 |
+| --- | --- |
+| Kotlin（JDK 25 の toolchain） | 5 つのリポジトリの言語。Gradle は Kotlin DSL・version catalog・convention plugin（`build-logic`）の同じ形にそろえた |
+| Spring Boot 4 | mypage・admin・dashboard の api。lib/core と lib/mypage・lib/admin は Spring に依存させず、DataSource と Clock を受け取るだけにした（単体テストを Spring 抜きで速く書けるようにするため） |
+| SQLite | core.db と、アプリごとの mypage.db・admin.db。core.db は複数のプロセスが同時に開くので、開くときに WAL にし、接続を借りるたびに `busy_timeout` と外部キーを掛け、書き込みは `BEGIN IMMEDIATE` で始める（呼び出し側の設定に頼らずに lib/core の中で守るため） |
+| jOOQ | lib/core の SQL。Flyway のマイグレーションの SQL を一時的な SQLite に当て、そこからコードを生成する（jOOQ の DDL の解釈では SQLite の方言を正しく読めない恐れがあるため）。admin.db は表が 2 つなので素の JDBC |
+| Flyway | スキーマの定義を SQL の 1 か所に置く。SQLite では Flyway がマイグレーションの排他を取れないので、core.db への適用は CLI の `db migrate` だけから行う |
+| Argon2id（Bouncy Castle） | 会員と管理者のパスワードのハッシュ（PHC 形式）。いないメールアドレスでも固定のダミーのハッシュと照合し、時間をそろえる |
+| db-scheduler | core.db に永続するジョブ。starter は使わない（core が Spring に依存しないという決め事のため）。SQLite は `SELECT … FOR UPDATE SKIP LOCKED` に対応しないので、`fetch` と `version` の楽観ロックで Worker どうしの取り合いを防ぐ |
+| Angus Mail（Jakarta Mail） | mypage-api の SMTP の送信。Spring の `JavaMailSender` は使わない（例外が包み直されて SMTP の応答の番号をたどりにくくなり、設定も `spring.mail.*` と `.env` の 2 か所に分かれるため） |
+| React・Vite・Tailwind（TypeScript・Vitest） | 3 つの web。同じ構成にそろえ、npm だけで完結させる（Gradle に Node の取得を持ち込まないため）。Vite のプロキシで `/api` を同じ slot の api へ送る |
+| Caddy | 手元の https の入口。アプリをポートではなくホスト名で分ける（Cookie がアプリごと・slot ごとに分かれ、worktree ごとに別の slot で立ち上げられるため）。証明書は内部 CA |
+| Mailpit | アプリのメールを手元で受ける SMTP と画面。実際のメールは送らない。1 つだけ動かし、`X-Tags` でアプリと slot を見分ける |
+| Docker Compose | Caddy と Mailpit を 1 つのコマンドで動かす（端末で `sudo caddy run` を続ける手間と、引数の多い Mailpit の起動のコマンドを無くすため） |
+| OpenSpec | 変更ごとに提案・設計・タスクを書き、実装の後に archive して仕様（`openspec/specs/`）に反映する。5 つのリポジトリで 38 の変更の記録がある |
+
+## 見どころ
+
+- **複数のプロセスで 1 つの SQLite を共有する**: mypage-api・admin-api・CLI・dashboard が同じ core.db を開く。WAL・`busy_timeout`・`BEGIN IMMEDIATE` を lib/core が自分で掛ける（[kotlin-core-app の README](https://github.com/boarnasia/kotlin-core-app#決めごと)）
+- **ジョブの取り合いを楽観ロックで防ぐ**: 同じ core.db を見る複数の Worker が、`version` の一致する UPDATE で 1 件ずつジョブを取る。後から書いた方は 0 件の更新になって飛ばす（[ジョブ](https://github.com/boarnasia/kotlin-core-app#ジョブlibcorejob)）
+- **業務と同じトランザクションでジョブを積む**: db-scheduler の登録を、業務の `BEGIN IMMEDIATE` の接続に乗せる。業務が取り消されればジョブも消え、確定すればジョブも残る
+- **二重送信の扱い**: 「送ってから記録する」順にし（記録してから送ると、落ちたときにメールが失われるため）、それでも 2 通になりうる場合を README に書き出した。2 通は同じ Message-ID なので、dashboard のメールの画面で「同じ送信 ×2」と分かる（[二重送信の防ぎ方](https://github.com/boarnasia/kotlin-core-app#メールlibcoremail)）
+- **注文の確定の二重送信**: カートの版と合計が合うときだけ確定し、会員ごとに 1 度に 1 つ。同じ版の再送には先の注文を返すので、連打や別のタブでも注文は 1 つになる（[kotlin-mypage-app の README](https://github.com/boarnasia/kotlin-mypage-app#決めごと)）
+- **slot ごとの環境**: `.env` の `LOCAL_SLOT` でポート・ホスト名・core.db が決まり、worktree ごとに 5 つまで並べて動かせる。dashboard が slot ごとに、起動しているかと core.db を共有しているかを確かめる
+- **OpenSpec で提案から archive まで残した開発の記録**: 各リポジトリの `openspec/changes/archive/` に、変更ごとの提案（なぜ）・設計（代わりの案と理由）・タスク（確かめの結果）がある
+
+---
+
 # kotlin-dashboard-app
 
 Kotlin の EC サイトの試作の、手元の開発用 dashboard。製品にはしない。データは全て架空。
@@ -8,7 +103,7 @@ Kotlin の EC サイトの試作の、手元の開発用 dashboard。製品に�
 - `ops/Caddyfile`: mypage・admin・dashboard の 3 つのアプリ × 5 つの slot と Mailpit の画面を、https のホスト名で開くための Caddy の設定
 - `ops/hosts.sh`: `/etc/hosts` の Kotlin 試作の区間を、`ops/Caddyfile` のホスト名で書き直す
 
-dashboard は lib/core に依存せず、[kotlin-cli-app](../kotlin-cli-app) の CLI（`core-cli`）を `--json` で呼ぶ。3 つのリポジトリを同じ階層に置く。仕様は `openspec/specs/` にある。
+dashboard は lib/core に依存せず、[kotlin-cli-app](https://github.com/boarnasia/kotlin-cli-app) の CLI（`core-cli`）を `--json` で呼ぶ。3 つのリポジトリを同じ階層に置く。仕様は `openspec/specs/` にある。
 
 ## 必要なもの
 
@@ -67,7 +162,7 @@ core.db は、同じ slot の mypage・admin・dashboard・CLI が共有する 1
 | CLI | 対象の core.db を DB の一覧から選び、決めたコマンドだけをボタンで実行する。作り直して seed を入れる（`db reset --yes` → `seed all`、確認あり）・`db migrate`・`db status`・`db reset --yes`（確認あり）・`seed all`・会員・商品・注文・お知らせの一覧・公開中のお知らせ・在庫の履歴。一覧は seed の dashboard 用の管理者 `S-000006` で読む。同じファイルを指す core.db は 1 つの対象にまとめ、それを開いている mypage・admin の api が起動中なら全て警告に出す（止めはしない） |
 | メール | dashboard-api が Mailpit を読むだけで中継し、届いたメールを新しい順に出す。slot・アプリで絞る（件数つき）、件名・宛先・注文番号で絞る（`/`）、`↑↓` で移る。同じ Message-ID のメールには「同じ送信 ×N」。選んだメールの差出人・宛先・Message-ID・X-Tags・ジョブ（種類と対象の公開 ID）・本文（text）。ジョブのキー（内部 ID）はメールに無いので出さない。Mailpit が止まっていれば理由と起動のコマンドのコピーを出す。消す・送る・既読にする、はしない |
 | アカウント | seed の定義ファイルから、番号・メールアドレス・パスワード・権限・状態を出す。値を押すとコピーし、選んだ slot のログインの URL を開ける |
-| デモの手順 | `docs/kotlin-demo.md`（上原のメモの写し。原本が変わったら写し直す） |
+| デモの手順 | `docs/kotlin-demo.md`（CLI を端末で一通り試す手順。作者が別に管理するメモの写しで、元が変わったら写し直す） |
 
 管理者の一覧（`staff list`）は `staff:admin` が要り `S-000006` では読めないので、CLI の画面には無い。管理者は DB の画面とアカウントの画面で見る。
 
@@ -180,7 +275,7 @@ lsof -nP -iTCP:443 -sTCP:LISTEN                   # 待ち受けているもの�
 docker ps --format '{{.Names}}\t{{.Ports}}'        # どのコンテナが 127.0.0.1:80・443 を公開しているか
 ```
 
-手元の例: wp-main の compose の `wp-caddy` とぶつかる。`docker stop wp-caddy` で止めてから `docker compose -f ops/compose.yaml up -d`、戻すときは `docker compose -f ops/compose.yaml stop caddy` の後に `docker start wp-caddy`。
+例: ほかの compose の Caddy のコンテナ（ここでは `other-caddy`）とぶつかるときは、`docker stop other-caddy` で止めてから `docker compose -f ops/compose.yaml up -d`、戻すときは `docker compose -f ops/compose.yaml stop caddy` の後に `docker start other-caddy`。
 
 ほかのものも `restart: unless-stopped` なら、`docker stop` で止めたままにしておけば、Docker Desktop を起動し直しても戻らない。
 
