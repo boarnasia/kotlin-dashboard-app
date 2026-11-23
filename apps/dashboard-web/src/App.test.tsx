@@ -148,4 +148,16 @@ describe('App', () => {
 
     expect(await screen.findByText('Mailpit 停止')).toBeInTheDocument()
   })
+
+  it('api を起動し直す前の応答（mailpit と realPath が無い）でも開ける', async () => {
+    const old = slotsView()
+    delete (old as Partial<typeof old>).mailpit
+    old.worktrees.forEach((w) => w.databases.forEach((d) => delete d.realPath))
+    fakeApi({ 'GET /api/slots': { body: old }, 'GET /api/mail/messages': { status: 404, body: { error: { code: 'NOT_FOUND', message: 'そのパスはありません' } } } })
+    render(<App />)
+
+    expect(await screen.findByText('Caddy 443 待受中')).toBeInTheDocument()
+    expect(screen.queryByText(/Mailpit/)).toBeNull()
+    expect(within(nav()).getByRole('link', { name: /メール/ })).toHaveTextContent('メール—')
+  })
 })

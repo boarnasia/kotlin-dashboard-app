@@ -139,7 +139,8 @@ export function App() {
   const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash))
   const { view, error, load } = useSlots(route.screen === 'slots', route.screen)
   const mail = useMail(route.screen === 'mail', route.screen, view?.checkedAt)
-  const mailpitUp = !!view && view.mailpit.smtp.listening && view.mailpit.web.listening
+  const mailpit = view?.mailpit
+  const mailpitUp = !!mailpit && mailpit.smtp.listening && mailpit.web.listening
   const now = useNow()
 
   useEffect(() => {
@@ -191,10 +192,12 @@ export function App() {
                 <Dot on={view.caddy.listening} />
                 {view.caddy.listening ? 'Caddy 443 待受中' : 'Caddy 443 は待ち受けていません'}
               </span>
-              <span className="inline-flex items-center gap-1.5" title={`SMTP 127.0.0.1:${view.mailpit.smtp.port}（${view.mailpit.smtp.listening ? '待受中' : '停止'}）· 画面 127.0.0.1:${view.mailpit.web.port}（${view.mailpit.web.listening ? '待受中' : '停止'}）`}>
-                <Dot on={mailpitUp} />
-                {mailpitUp ? `Mailpit ${view.mailpit.smtp.port} · ${view.mailpit.web.port}` : view.mailpit.smtp.listening || view.mailpit.web.listening ? 'Mailpit 一部だけ' : 'Mailpit 停止'}
-              </span>
+              {mailpit && (
+                <span className="inline-flex items-center gap-1.5" title={`SMTP 127.0.0.1:${mailpit.smtp.port}（${mailpit.smtp.listening ? '待受中' : '停止'}）· 画面 127.0.0.1:${mailpit.web.port}（${mailpit.web.listening ? '待受中' : '停止'}）`}>
+                  <Dot on={mailpitUp} />
+                  {mailpitUp ? `Mailpit ${mailpit.smtp.port} · ${mailpit.web.port}` : mailpit.smtp.listening || mailpit.web.listening ? 'Mailpit 一部だけ' : 'Mailpit 停止'}
+                </span>
+              )}
               <span>{ago(view.checkedAt, now)}</span>
             </div>
           )}

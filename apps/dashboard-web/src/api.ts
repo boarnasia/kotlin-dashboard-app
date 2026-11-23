@@ -96,7 +96,7 @@ export type AppKey = 'mypage' | 'admin' | 'dashboard'
 export type DbKind = 'core' | 'mypage' | 'admin'
 export type DbSource = 'env' | 'default'
 export type PortState = { port: number; listening: boolean }
-export type SlotDb = { id: string; kind: DbKind; file: string; path: string; realPath: string; source: DbSource; exists: boolean; modifiedAt: string | null }
+export type SlotDb = { id: string; kind: DbKind; file: string; path: string; realPath?: string; source: DbSource; exists: boolean; modifiedAt: string | null }
 export type Worktree = {
   app: AppKey; path: string; exists: boolean; main: boolean; self: boolean
   branch: string | null; head: string | null
@@ -109,7 +109,8 @@ export type SlotsView = {
   checkedAt: string
   self: { app: 'dashboard'; slot: number; worktreePath: string }
   caddy: PortState
-  mailpit: { smtp: PortState; web: PortState }
+  // api を起動し直すまでは、前の版の応答に無い
+  mailpit?: { smtp: PortState; web: PortState }
   apps: { app: AppKey; number: number; repo: string; repoPath: string; found: boolean }[]
   worktrees: Worktree[]
   warnings: SlotWarning[]

@@ -89,7 +89,10 @@ const byApp = (a: CoreMember, b: CoreMember) => APPS.indexOf(a.wt.app) - APPS.in
 
 export function groupCore(members: CoreMember[]): CoreGroup[] {
   const map = new Map<string, CoreMember[]>()
-  for (const m of members) map.set(m.db.realPath, [...(map.get(m.db.realPath) ?? []), m])
+  for (const m of members) {
+    const key = m.db.realPath ?? m.db.path
+    map.set(key, [...(map.get(key) ?? []), m])
+  }
   return [...map.entries()].map(([realPath, list]) => {
     const sorted = [...list].sort(byApp)
     const self = sorted.find((m) => m.wt.self)
