@@ -2,7 +2,7 @@
 
 ## Why
 
-3 つのアプリ（mypage・admin・dashboard）を worktree ごとに 5 つの slot で立ち上げるようになった（ADR 0007、`add-local-hostnames`）。今の dashboard は自分の slot の core.db しか見られず、どの slot にどの worktree があり、何が起動しているかもわからない。上原の依頼「dashboard を使いやすくしたい。5 つの slot を前提に画面を組み直す。core.db のビューワーは便利なので、mypage・admin・cli の DB のビューワーも欲しい」に応え、meta で作った画面案（`/tmp/kotlin-host/dash-design/` の 4 つ）に合わせて組み直す。
+3 つのアプリ（mypage・admin・dashboard）を worktree ごとに 5 つの slot で立ち上げるようになった（ADR 0007、`add-local-hostnames`）。今の dashboard は自分の slot の core.db しか見られず、どの slot にどの worktree があり、何が起動しているかもわからない。上原の依頼「dashboard を使いやすくしたい。5 つの slot を前提に画面を組み直す。core.db のビューワーは便利なので、mypage・admin・cli の DB のビューワーも欲しい」に応え、meta で作った画面案（4 つ）に合わせて組み直す。
 
 ## What Changes
 

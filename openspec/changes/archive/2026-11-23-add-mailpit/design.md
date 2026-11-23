@@ -2,8 +2,8 @@
 
 ## Context
 
-- 依頼は Asana「Kotlin sample プロジェクト」の 003.01（`/tmp/kotlin-host/mailpit-003-01.md`）。送り先を Mailpit にすることは上原が決めた。003.02 でメールを足し、003.03 で dashboard に組み込む
-- 経緯: 最初の版（2026-11-23 承認、`/tmp/kotlin-host/approve-mailpit.md`）は、brew の Mailpit と `sudo caddy run` を端末で手で起動する形だった。Caddyfile と README まで実装した（c393ccd）。上原は手順のとおり、brew の mailpit・hosts の 1 行・Caddy の再起動・Mailpit の起動を手で済ませた。その後、上原が compose と hosts のスクリプトに広げると決めた（`/tmp/kotlin-host/compose-hosts.md`、同じ日）
+- 依頼は上原から（手元の開発環境に Mailpit を入れる作業）。送り先を Mailpit にすることは上原が決めた。次のメールの送信を足す作業でメールを足し、その次の dashboard にメールの画面を足す作業で dashboard に組み込む
+- 経緯: 最初の版（2026-11-23 承認）は、brew の Mailpit と `sudo caddy run` を端末で手で起動する形だった。Caddyfile と README まで実装した（c393ccd）。上原は手順のとおり、brew の mailpit・hosts の 1 行・Caddy の再起動・Mailpit の起動を手で済ませた。その後、上原が compose と hosts のスクリプトに広げると決めた（同じ日）
 - ADR 0007: アプリごとに 5 つの slot、ポートは api `8{アプリ}0N`・web `5{アプリ}0N`（mypage 1・admin 2・dashboard 3）。Caddy は dashboard の `ops/Caddyfile` が持ち、`127.0.0.1` だけで待ち受け、`tls internal` で https にする。アプリは Mac の `127.0.0.1` だけで待ち受ける
 - 手元の状態（2026-11-23、読むだけで確かめた）:
   - Docker Desktop 4.98.0、`docker compose` v5.6.1。Docker Desktop は止まっている
@@ -47,7 +47,7 @@
 **Non-Goals:**
 
 - アプリ（api・web）をコンテナで動かすこと。アプリは今のまま Mac の上で、`127.0.0.1` だけで待ち受ける
-- アプリの送信の実装（003.02）、dashboard への Mailpit の組み込み（003.03）
+- アプリの送信の実装（メールの送信を足す作業）、dashboard への Mailpit の組み込み（dashboard にメールの画面を足す作業）
 - dashboard の画面からのコンテナの起動と停止（ADR 0007 の決めごとと同じく、しない）
 - 外への中継（relay・forward）
 - Docker Desktop 以外（colima・OrbStack など）での動き
@@ -221,14 +221,14 @@ mail.kotlin-dashboard.yamashita109.com {
 ### 5. dashboard の slot の画面
 
 - `GET /api/slots` とヘッダーは、`127.0.0.1:443` に TCP で繋げるかで Caddy の待ち受けを見ている（`dashboard-slots`・`dashboard-screens`）。compose では、Mac の `127.0.0.1:443` は Docker Desktop の `com.docker.backend` が待ち受ける。コンテナが動いている間は繋がり、`stop`・`down` した後や Docker Desktop が止まっているときは繋がらない。見え方は今と同じで、api と画面は変えない
-- 違い: `lsof` で見ると、待ち受けているのは `caddy` ではなく `com.docker.backend` になる。また、コンテナは動いているが中の Caddy が設定の誤りで起動し直しを繰り返している、という間にも、TCP は繋がって「待ち受け中」に見えうる（Docker Desktop の転送が先に受けるため。実装のときに確かめる）。https で応答を見る確かめは 003.03 で考える。README の `lsof` の説明を直す
+- 違い: `lsof` で見ると、待ち受けているのは `caddy` ではなく `com.docker.backend` になる。また、コンテナは動いているが中の Caddy が設定の誤りで起動し直しを繰り返している、という間にも、TCP は繋がって「待ち受け中」に見えうる（Docker Desktop の転送が先に受けるため。実装のときに確かめる）。https で応答を見る確かめは、dashboard にメールの画面を足す作業で考える。README の `lsof` の説明を直す
 
 ### 6. Mailpit の決まり（前の版から変えないもの）
 
 - 1 つを共有し、`X-Tags: {アプリ}, slot-{N}` で見分ける。アプリは `mypage`・`admin`・`dashboard`、N は `LOCAL_SLOT`。plus addressing からはタグを付けない
 - SMTP の認証と TLS は使わない（公開は `127.0.0.1` だけ、中身は架空の試しのメールだけ）
 - 保存は主の worktree の `var/mailpit/mailpit.db`、上限 500 件
-- アプリの側の設定の案（003.02）: `SMTP_HOST=127.0.0.1`・`SMTP_PORT=1025`・`MAIL_FROM=no-reply@{アプリ}.example.com`。アプリは Mac の上で動くので、公開の `127.0.0.1:1025` に送る。`X-Tags` はアプリが `LOCAL_SLOT` から作る
+- アプリの側の設定の案（メールの送信を足す作業）: `SMTP_HOST=127.0.0.1`・`SMTP_PORT=1025`・`MAIL_FROM=no-reply@{アプリ}.example.com`。アプリは Mac の上で動くので、公開の `127.0.0.1:1025` に送る。`X-Tags` はアプリが `LOCAL_SLOT` から作る
 - 確かめ方: `mailpit sendmail` は brew の mailpit が無くなるので、`docker compose -f ops/compose.yaml exec mailpit /mailpit sendmail -S 127.0.0.1:1025 …`（コンテナの中の mailpit）か、`curl` の `POST /api/v1/send` で送る。宛先と送り元は `example.com`
 
 ### 7. 移り方（README に書く）
@@ -282,7 +282,7 @@ mail.kotlin-dashboard.yamashita109.com {
 5. Caddy と Mailpit を docker compose（Docker Desktop）で動かす
 6. `/etc/hosts` は、スクリプトが `# BEGIN kotlin-local`〜`# END kotlin-local` の区間だけを書き直す
 
-2026-11-23（compose と hosts の細かいところ、上原。`/tmp/kotlin-host/approve-compose-hosts.md`）:
+2026-11-23（compose と hosts の細かいところ、上原）:
 
 7. CA は B。A は試さない。上原が 1 回だけ sudo で `~/Library/Application Support/kotlin-caddy` に写し、持ち主を上原にして mount する。キーチェーンの登録はやり直さない
 8. ホスト名の一覧は `ops/Caddyfile` のサイトのアドレスから拾う

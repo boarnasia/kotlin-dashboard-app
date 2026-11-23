@@ -2,7 +2,7 @@
 
 ## Why
 
-ADR 0003 では、core.db は mypage-api・admin-api・CLI が同時に開く 1 つの DB と決めていた。ところが各リポジトリの既定の値が自分のリポジトリの `./var/core.db` なので、アプリごとに別の core.db を見ていて、mypage で登録した会員が admin に見えなかった。上原の決定（案 B、2026-11-24、`/tmp/kotlin-host/shared-core-db.md`）で、各アプリの `.env` に slot ごとの共有の core.db の絶対パス（`~/Library/Application Support/kotlin-sample/slot{N}/core.db`）を書くことにした。コードの既定の値は変えない。
+ADR 0003 では、core.db は mypage-api・admin-api・CLI が同時に開く 1 つの DB と決めていた。ところが各リポジトリの既定の値が自分のリポジトリの `./var/core.db` なので、アプリごとに別の core.db を見ていて、mypage で登録した会員が admin に見えなかった。上原の決定（案 B、2026-11-24）で、各アプリの `.env` に slot ごとの共有の core.db の絶対パス（`~/Library/Application Support/kotlin-sample/slot{N}/core.db`）を書くことにした。コードの既定の値は変えない。
 
 どの core.db を開いているかが、起動した後に見えないと、共有のつもりで別の DB を見ていても気づけない。
 

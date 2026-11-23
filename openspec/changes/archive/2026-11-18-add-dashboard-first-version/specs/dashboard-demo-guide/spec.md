@@ -5,7 +5,7 @@ CLI のデモの手順を dashboard の画面で読めるようにする。手�
 ## ADDED Requirements
 
 ### Requirement: デモの手順はリポジトリの写しを表示する
-dashboard は、リポジトリの docs/kotlin-demo.md を表示しなければならない（MUST）。この文書は原本（/tmp/kotlin-dashboard/kotlin-demo.md）の写しで、原本が変わったら写し直す。dashboard が原本を直接読んではならない（MUST NOT）。原本は手元の一時的な場所にあり、リポジトリだけで画面を再現できるようにするため。
+dashboard は、リポジトリの docs/kotlin-demo.md を表示しなければならない（MUST）。この文書は原本（上原が別に管理するメモ）の写しで、原本が変わったら写し直す。dashboard が原本を直接読んではならない（MUST NOT）。原本はリポジトリの外にあり、リポジトリだけで画面を再現できるようにするため。
 
 #### Scenario: 手順のタブを開く
 - **WHEN** 画面のデモの手順のタブを開く

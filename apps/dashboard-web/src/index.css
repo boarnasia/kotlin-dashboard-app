@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* 画面案（/tmp/kotlin-host/dash-design/*.dc.html）の色と文字 */
+/* 色と文字は画面案に合わせる */
 @theme {
   --color-page: #F6F6F3;
   --color-surface: #FFFFFF;

@@ -2,10 +2,10 @@
 
 ## Context
 
-- 決まっていることは ADR 0007（2026-11-20、採用）と、3 リポジトリ共通の作りのメモ（`/tmp/kotlin-host/common.md`）・そろえる決めごと（`/tmp/kotlin-host/align.md`）にある。ポートの表は ADR 0005 のものを置き換える
+- 決まっていることは ADR 0007（2026-11-20、採用）と、3 リポジトリ共通の作りのメモ・そろえる決めごと（どちらも meta）にある。ポートの表は ADR 0005 のものを置き換える
 - 今の dashboard: api は `application.properties` で `server.address=127.0.0.1`・`server.port=8090`、`.env` は `spring.config.import=optional:file:./.env[.properties]` で読む。`HostCheckFilter` は 4 つの決めた `Host`（`127.0.0.1`・`localhost` の 8090・5190）だけを許す。Vite は `127.0.0.1:5190`・`strictPort`・`/api` を `http://127.0.0.1:8090` に中継（`changeOrigin` なし）
 - dashboard にはログインが無く、Cookie を使わない。共通の決めごとの Cookie の Secure は、dashboard には当たらない
-- `docs/kotlin-demo.md`（デモの手順の写し）と画面には、今は admin・mypage・dashboard の URL もポートも出ていない。原本の `/tmp/kotlin-dashboard/kotlin-demo.md` は手元に無い（2026-11-19 に確認）
+- `docs/kotlin-demo.md`（デモの手順の写し）と画面には、今は admin・mypage・dashboard の URL もポートも出ていない。原本（上原のメモ）は手元に無い（2026-11-19 に確認）
 - 2026-11-19 に Homebrew の Caddy v2.11.9 で、この change の Caddyfile の案を試した（ポートを 18080・18443 にずらし、`admin off`・`skip_install_trust`・保存先をスクラッチの場所にして起動）。`caddy validate` が通り、待ち受けは `127.0.0.1:18080`・`127.0.0.1:18443` だけ、http は 308 で https に転送、止まっている中継先は 502、内部 CA のルート証明書で curl の確かめが通った
 - 同じ日に、macOS 27.2.1 で `127.0.0.1` の 81 番を一般のユーザーで bind すると `Permission denied` になり、`0.0.0.0` の 81 番は通ることを確かめた。Caddy を `127.0.0.1` の 80・443 番で待ち受けさせるには root が要る
 - Caddy は保存先のディレクトリを 0700、証明書と鍵のファイルを 0600 で作る（同じ試しで確かめた）。root で起動すると、一般のユーザーは root.crt を読めない

@@ -2,7 +2,7 @@
 
 ## Why
 
-003.02 で mypage が会員登録完了メールと注文確認メールを手元の Mailpit に送るようになった。どの slot のどのアプリから、どのジョブのメールが届いたか、同じ送信が 2 通になっていないかを、dashboard の中で slot と並べて見たい（Asana「Kotlin sample プロジェクト」003.03、`/tmp/kotlin-host/mail-003-03.md`。画面案は上原の承認済み）。
+メールの送信を足す作業で mypage が会員登録完了メールと注文確認メールを手元の Mailpit に送るようになった。どの slot のどのアプリから、どのジョブのメールが届いたか、同じ送信が 2 通になっていないかを、dashboard の中で slot と並べて見たい（上原の依頼。画面案は上原の承認済み）。
 
 あわせて、core.db を slot ごとに 1 つ共有するようにした（change share-core-db-per-slot）ことで、DB の一覧に同じファイルが 3 行出る、CLI の警告が選んだ行のアプリの api しか見ない、という 2 つの問題が残っている（その change の design.md の「危ういこと」）。画面案 `Shared.dc.html` でこれを直す。
 

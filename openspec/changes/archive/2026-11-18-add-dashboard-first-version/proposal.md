@@ -12,7 +12,7 @@ core-cli で core.db を作り直す・seed を入れる・中身を見るには
 - 決めたコマンドの一覧（`db migrate`・`db status`・`db reset --yes`・`seed all`・会員・商品・注文・お知らせの一覧・`stock history`。管理者の一覧は `staff:admin` が要るので入れない）だけを、シェルを通さず引数の配列で実行する API。結果は CLI の `--json` を包み、終了コード・実行時間・実行した引数を足して返す。タイムアウト・同時実行の拒否・`db reset` の確認を持つ
 - core.db を読み取り専用の接続で開き、表の一覧と行（上限つき、パスワードのハッシュの列は隠す）を返す API
 - seed の定義ファイルから、管理者と会員の番号・メールアドレス・名前・権限・状態・パスワードの一覧を作る API
-- デモの手順（`/tmp/kotlin-dashboard/kotlin-demo.md` の写し、データは架空）を `docs/kotlin-demo.md` に置き、画面に表示する
+- デモの手順（上原のメモの写し、データは架空）を `docs/kotlin-demo.md` に置き、画面に表示する
 - 画面は 1 ページの 4 つのタブ（デモの手順・CLI・core.db・seed のアカウント）
 
 入れないもの: mypage・admin の起動と再起動、dashboard.db、任意のコマンドの実行、書き込みのコマンド（`user suspend` など）、ログイン。

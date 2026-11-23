@@ -2,7 +2,7 @@
 
 ## Why
 
-003.02 で、mypage の会員登録完了メールと注文確認メールを足す。送り先は、手元の SMTP の Mailpit にすると決まった（上原）。実際のメールは送らない。Caddy の設定と手元の開発環境の手順は dashboard のリポジトリが持っているので（ADR 0007）、Mailpit も、このリポジトリで決めて README に書く。
+次のメールの送信を足す作業で、mypage の会員登録完了メールと注文確認メールを足す。送り先は、手元の SMTP の Mailpit にすると決まった（上原）。実際のメールは送らない。Caddy の設定と手元の開発環境の手順は dashboard のリポジトリが持っているので（ADR 0007）、Mailpit も、このリポジトリで決めて README に書く。
 
 この change は、最初は Mailpit を brew で入れ、Caddy と同じく端末で手で起動する形で実装した（c393ccd）。その後、上原が次のように決めた（2026-11-23）:
 
@@ -20,9 +20,9 @@
 - `ops/Caddyfile` に、Mailpit の画面のホスト名 `mail.kotlin-dashboard.yamashita109.com` を足す
 - **hosts**: `ops/hosts.sh` を足す。`ops/Caddyfile` のサイトのアドレスからホスト名の一覧を作り、`/etc/hosts` の `# BEGIN kotlin-local`〜`# END kotlin-local` の区間だけを書き直す。何度実行しても同じになる。`--check` は一般のユーザーで、合うかだけを見る。区間の外の Kotlin 試作の行は、表示してから区間に移す。書く前にバックアップを取る。テストは一時ファイルで行う
 - README とデモの手順の写し（`docs/kotlin-demo.md`）の Caddy と Mailpit の手順を、compose と `ops/hosts.sh` の形に書き直す。brew の mailpit と `sudo caddy run`・`sudo caddy trust`・root.crt の権限の手順は消し、古いものを止める手順だけを残す
-- アプリの側が `.env` で受け取る SMTP の設定の名前と既定値の案（`SMTP_HOST=127.0.0.1`・`SMTP_PORT=1025`・`MAIL_FROM`）を design に書く。実装は 003.02
+- アプリの側が `.env` で受け取る SMTP の設定の名前と既定値の案（`SMTP_HOST=127.0.0.1`・`SMTP_PORT=1025`・`MAIL_FROM`）を design に書く。実装はメールの送信を足す作業
 
-入れないもの: アプリからの送信の実装（003.02）。dashboard の画面・API への Mailpit の組み込み（003.03）。dashboard の画面からのコンテナの起動と停止。Docker Desktop の導入と起動・コンテナの起動・sudo・hosts の書き換えの実行（上原が行う。手順は README に書く）。admin・mypage のリポジトリの変更。
+入れないもの: アプリからの送信の実装（メールの送信を足す作業）。dashboard の画面・API への Mailpit の組み込み（dashboard にメールの画面を足す作業）。dashboard の画面からのコンテナの起動と停止。Docker Desktop の導入と起動・コンテナの起動・sudo・hosts の書き換えの実行（上原が行う。手順は README に書く）。admin・mypage のリポジトリの変更。
 
 ## Capabilities
 
@@ -42,4 +42,4 @@
 - 文書: `README.md`（Caddy・hosts・Mailpit の節、必要なもの、テスト）、`docs/kotlin-demo.md`（Caddy の起動の 1 行。原本は上原が直す）
 - コード: なし（api・web は変えない）。dashboard の slot の画面は今のまま `127.0.0.1:443` の TCP の待ち受けを見る（design の「dashboard の slot の画面」）
 - 手元の環境: Docker Desktop 4.98.0（`docker compose` v5.6.1、2026-11-23 に確認）。brew の mailpit と `sudo caddy run` は使わなくなる。CA を写すのに sudo が 1 回要る
-- 関係するもの: ADR 0007 の「Caddy」と「帰結」（`sudo`・`caddy trust`・hosts を手で編集）は、この change と合わなくなる。meta で ADR 0008 を作り、その部分を置き換える（上原）。kotlin-mypage-app は 003.02 で、この change の SMTP の宛先と `X-Tags` の決まりに合わせる
+- 関係するもの: ADR 0007 の「Caddy」と「帰結」（`sudo`・`caddy trust`・hosts を手で編集）は、この change と合わなくなる。meta で ADR 0008 を作り、その部分を置き換える（上原）。kotlin-mypage-app はメールの送信を足す作業で、この change の SMTP の宛先と `X-Tags` の決まりに合わせる

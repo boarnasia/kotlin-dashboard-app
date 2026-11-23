@@ -1,6 +1,6 @@
 # Tasks
 
-2026-11-23 に、Caddy と Mailpit を compose に、hosts をスクリプトに広げた（`/tmp/kotlin-host/compose-hosts.md`）。広げた版も同じ日に上原の承認を得た（design.md の「決まったこと」の 5〜11）。
+2026-11-23 に、Caddy と Mailpit を compose に、hosts をスクリプトに広げた。広げた版も同じ日に上原の承認を得た（design.md の「決まったこと」の 5〜11）。
 
 前の版（brew の Mailpit と `sudo caddy run`）で済ませたこと（c393ccd）: `ops/Caddyfile` に Mailpit のサイトを足した（中継先は `127.0.0.1:8025`）。README に brew の Mailpit の節と hosts の 16 行を書いた。保存先とポートを差し替えた Caddy の写しで、Mailpit のホスト名が止まっているときに 502、http が 308 で https に転送されることを確かめた。下の tasks で、これらを compose の形に書き直す。
 
@@ -51,7 +51,7 @@ Docker Desktop の起動・コンテナの起動・sudo・hosts の書き換え�
 
 - [x] 6.1 （上原）README の「古いものから移る」の手順、`sudo ops/hosts.sh`、`up -d` の後、Safari で `https://local1.kotlin-dashboard.yamashita109.com/` と `https://mail.kotlin-dashboard.yamashita109.com/` が証明書の警告なしで開き、Mailpit の画面に新着が再読み込みなしで出る。dashboard の画面のヘッダーで Caddy が待ち受け中と出る。HMR が Caddy 越しで動く
 
-## 確かめの結果（2026-11-23、`/tmp/kotlin-host/verify-compose.md` の手順）
+## 確かめの結果（2026-11-23、上原の確かめの手順）
 
 - 1〜6（古いものを止める・Docker Desktop・CA を写す・hosts・起動と validate・公開のアドレス）: 上原が手で確かめて OK
 - 7〜12: meta で確かめて、全て期待どおり
@@ -67,7 +67,7 @@ Docker Desktop の起動・コンテナの起動・sudo・hosts の書き換え�
 
 確かめていないこと:
 
-- 中の Caddy が設定の誤りで起動し直しを繰り返している間に、Mac の `127.0.0.1:443` の TCP が「待ち受け中」に見えるか（design の 5）。dashboard の画面の Caddy の待ち受けの表示に関わる。003.03 で https の応答を見る確かめを考えるときに合わせて確かめる
+- 中の Caddy が設定の誤りで起動し直しを繰り返している間に、Mac の `127.0.0.1:443` の TCP が「待ち受け中」に見えるか（design の 5）。dashboard の画面の Caddy の待ち受けの表示に関わる。dashboard にメールの画面を足す作業で https の応答を見る確かめを考えるときに合わせて確かめる
 
 ## Workflow follow-up
 

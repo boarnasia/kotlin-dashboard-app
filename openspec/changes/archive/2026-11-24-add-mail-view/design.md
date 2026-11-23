@@ -2,7 +2,7 @@
 
 ## Context
 
-- 依頼は `/tmp/kotlin-host/mail-003-03.md`（Asana 003.03）。画面案は `/tmp/kotlin-host/dash-design/` の `Mail.dc.html`・`Shared.dc.html`・`Main.dc.html`（上原の承認済み）
+- 依頼は上原から（dashboard にメールの画面を足す作業）。画面案は meta で作った `Mail.dc.html`・`Shared.dc.html`・`Main.dc.html`（上原の承認済み）
 - Mailpit は ops/compose.yaml の `axllent/mailpit:v1.34.0`。127.0.0.1:1025（SMTP）と 127.0.0.1:8025（画面と API）。`MP_MAX_MESSAGES=500`
 - メールの形（kotlin-core-app の `MemberMails`・kotlin-mypage-app の mypage-mail の spec）:
   - `Message-ID: <{tag}.{公開 ID}@kotlin-sample.invalid>`（tag は `member-registered`・`order-placed`、公開 ID は会員か注文の UUID）
