@@ -28,5 +28,7 @@
 
 ## 5. 確かめる
 
-- [ ] 5.1 `./gradlew test`・web のテストと build・`openspec validate --all --strict` が通る
+- [x] 5.1 `./gradlew test`・web のテストと build・`openspec validate --all --strict` が通る
 - [ ] 5.2 api を起動し直してもらってから、slot 1 の dashboard を Playwright で開き、メール・スロット・DB・CLI の画面を画面案と見比べる（幅 1440px と 400px）
+
+2026-11-24 の確かめ（5.1）: `./gradlew test` で dashboard-api の 92 件、web の vitest で 84 件が通り（失敗 0）、`npm run build` と `openspec validate --all --strict`（11 件）が通った。手元の slot 1 の dashboard を Playwright で開き、api を起動し直す前の応答でもスロットの画面が壊れず、外への要求が 0 件であることを確かめた。5.2 は api を起動し直してもらってから行う。
