@@ -15,7 +15,7 @@ CLI の仕様は各リポジトリの `openspec/specs/`、`--json` の形は kot
 | admin | https://local1.kotlin-admin.yamashita109.com/ | http://127.0.0.1:5201/ |
 | dashboard | https://local1.kotlin-dashboard.yamashita109.com/ | http://127.0.0.1:5301/ |
 
-Caddy は kotlin-dashboard-app のリポジトリの根で `sudo caddy run --config ops/Caddyfile` で起動する（hosts と CA の準備は kotlin-dashboard-app の README）。slot 2〜5 は `local{N}`、ポートは mypage 510N・admin 520N・dashboard 530N（ADR 0007）。この表は dashboard の写しで足したもの。
+Caddy（と Mailpit）は kotlin-dashboard-app の主の worktree の根で `docker compose -f ops/compose.yaml up -d` で起動する（Docker Desktop・CA・hosts の準備は kotlin-dashboard-app の README。hosts は `sudo ops/hosts.sh`）。slot 2〜5 は `local{N}`、ポートは mypage 510N・admin 520N・dashboard 530N（ADR 0007）。この表は dashboard の写しで足したもの。
 
 ## 準備
 

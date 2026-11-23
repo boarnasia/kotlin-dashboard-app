@@ -1,24 +1,24 @@
-# Kotlin 試作の 3 つのアプリ × 5 つの slot と、共有の Mailpit の入口（ADR 0007）。起動はリポジトリの根で sudo caddy run --config ops/Caddyfile
+# Kotlin 試作の 3 つのアプリ × 5 つの slot と、共有の Mailpit の入口（ADR 0007）。ops/compose.yaml のコンテナで動く
+# サイトのアドレスは ops/hosts.sh が /etc/hosts の行に使う
 {
-	default_bind 127.0.0.1
-	# キーチェーンへの登録は README の手順の sudo caddy trust で明示して行う
+	# コンテナの中からは Mac のキーチェーンに入れられないので、CA は README の手順で写して使い続ける
 	skip_install_trust
-	# sudo で起動すると HOME が変わりうるので、CA の場所を HOME によらず固定する
-	storage file_system "/Library/Application Support/kotlin-caddy"
+	storage file_system /data/caddy
+	# UDP の 443 は公開しないので、HTTP/3 を広告しない
+	servers {
+		protocols h1 h2
+	}
 }
 
 (slot) {
 	tls internal
+	# アプリは Mac の 127.0.0.1 だけで待ち受けるので、コンテナからは host.docker.internal で繋ぐ
 	handle /api/* {
-		reverse_proxy 127.0.0.1:{args[0]}
+		reverse_proxy host.docker.internal:{args[0]}
 	}
 	handle {
-		reverse_proxy 127.0.0.1:{args[1]}
+		reverse_proxy host.docker.internal:{args[1]}
 	}
-}
-
-# 自動の http→https の転送の待ち受けは default_bind を継がないと、Caddy のドキュメントにあるため
-http:// {
 }
 
 # mypage（アプリの番号 1）: api 810N・web 510N
@@ -84,8 +84,8 @@ local5.kotlin-dashboard.yamashita109.com {
 	import slot 8305 5305
 }
 
-# Mailpit（slot によらず 1 つを共有）: Web の画面と API 8025。新着の通知の WebSocket も reverse_proxy がそのまま中継する
+# Mailpit（slot によらず 1 つを共有）: compose の mailpit の 8025。新着の通知の WebSocket も reverse_proxy がそのまま中継する
 mail.kotlin-dashboard.yamashita109.com {
 	tls internal
-	reverse_proxy 127.0.0.1:8025
+	reverse_proxy mailpit:8025
 }

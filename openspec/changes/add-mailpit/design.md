@@ -241,6 +241,15 @@ mail.kotlin-dashboard.yamashita109.com {
 
 - **届かないとき**（`host.docker.internal` から Mac の `127.0.0.1` に届かない）: 代わりの案は (a) Caddy だけ今のまま Mac の上で `sudo caddy run` にし、Mailpit だけを compose にする（Caddy から Mailpit へは `127.0.0.1:8025`）、(b) アプリを `0.0.0.0` で待ち受けさせる（ADR 0007 と食い違い、LAN から届くので採らない）。そのときは (a) を推奨として報告する
 
+### 8. 実装で design から変えたこと（2026-11-23）
+
+- CA の bind mount は長い書き方にし、`bind.create_host_path: false` を付けた。短い書き方では、元の場所が無いと Docker が空のディレクトリを作り、写し忘れたときに Caddy が新しい CA を黙って作るため。場所が無ければ `up` が止まる
+- 試しのメールの SMTP は、コンテナの中の `mailpit sendmail` ではなく、Mac の上の `curl --url smtp://127.0.0.1:1025` で送る。アプリと同じ経路（Mac の 127.0.0.1 から公開のポート）を確かめるため
+- `ops/hosts.sh --list` を足した（Caddyfile から拾ったホスト名を出す）。テストで一覧の数と順を確かめるため。知らない引数は 64 で終わる
+- hosts の区間の中に、2 行目の見出し（`# ops/hosts.sh が書く。手で直さない（kotlin-dashboard-app）`）を置いた
+- 区間の外の行を区間に移すのは、`127.0.0.1` に向け、名前が全て一覧にある行だけ。名前の一部だけが一覧にある行は動かさない（`kotlin-` を含めば警告）
+- DNS の cache を消す処理は入れていない（Apple の文書を確かめていない）。上原の確かめで、書き直した後に名前が引けるかを見る
+
 ## Risks / Trade-offs
 
 - [`host.docker.internal` から Mac の `127.0.0.1` に届かない] → tasks の最初に試し、届かなければ止めて報告する（7 の「届かないとき」）

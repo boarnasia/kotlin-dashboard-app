@@ -1,0 +1,52 @@
+# Kotlin 試作の手元の入口（Caddy）とメール（Mailpit）。dashboard の主の worktree の根で docker compose -f ops/compose.yaml up -d
+# どの worktree から起動しても同じコンテナを指すように、project 名を固定する
+name: kotlin-local
+
+services:
+  caddy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    # Mac の外から届かないように、公開は 127.0.0.1 だけにする。UDP の 443（HTTP/3）は公開しない
+    ports:
+      - "127.0.0.1:80:80"
+      - "127.0.0.1:443:443"
+    volumes:
+      # ファイルだけを mount すると、エディタが置き換えたときに古い中身が見えたままになる
+      - ./:/etc/caddy:ro
+      # キーチェーンに入れた CA を使い続けるため、README の手順で写した場所を使う。
+      # 写し忘れたときに空のディレクトリが作られて新しい CA ができないように、無ければ起動を止める
+      - type: bind
+        source: "${HOME}/Library/Application Support/kotlin-caddy"
+        target: /data/caddy
+        bind:
+          create_host_path: false
+      - caddy-config:/config
+    depends_on:
+      - mailpit
+
+  mailpit:
+    image: axllent/mailpit:v1.34.0
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+    volumes:
+      - ../var/mailpit:/data
+    environment:
+      # コンテナの中では全てのアドレスで待ち受けないと、公開したポートから届かない
+      MP_UI_BIND_ADDR: 0.0.0.0:8025
+      MP_SMTP_BIND_ADDR: 0.0.0.0:1025
+      MP_DATABASE: /data/mailpit.db
+      MP_MAX_MESSAGES: 500
+      MP_LABEL: kotlin-local
+      # 別のサイトから DNS rebinding で読まれないように。127.0.0.1・localhost は Mailpit が常に許す
+      MP_ALLOWED_HOSTS: mail.kotlin-dashboard.yamashita109.com
+      # タグは送る側の X-Tags だけから付ける
+      MP_TAGS_DISABLE: plus-addresses
+      # 外へ通信しない
+      MP_DISABLE_VERSION_CHECK: "true"
+      MP_SMTP_DISABLE_RDNS: "true"
+      MP_BLOCK_REMOTE_CSS_AND_FONTS: "true"
+
+volumes:
+  caddy-config:

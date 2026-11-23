@@ -10,14 +10,16 @@ Docker Desktop の起動・コンテナの起動・sudo・hosts の書き換え�
 
 - [ ] 1.1 （指示の後）Docker Desktop を起動した状態で、Mac の `127.0.0.1` だけで待ち受ける試しのサーバー（`python3 -m http.server --bind 127.0.0.1 18999` を一時ディレクトリで）を立て、`docker run --rm caddy:2.11.9-alpine wget -qO- http://host.docker.internal:18999/` で届くかを確かめる。終わったら試しのサーバーを止める。届かなければ止めて、design の 7 の「届かないとき」の案を報告する
 - [ ] 1.2 （上原）README の手順で、今の CA を `~/Library/Application Support/kotlin-caddy` に写し、持ち主を自分にする。`ls -l "$HOME/Library/Application Support/kotlin-caddy/pki/authorities/local"` で、root.crt と root.key が自分の持ち物になっていることを確かめる
-- [ ] 1.3 `docker compose -f ops/compose.yaml config` で、bind mount の相対パス（`./`・`../var/mailpit`）が主の worktree の `ops/` と `var/mailpit` の絶対パスに解かれ、project 名が `kotlin-local` になることを確かめる（Docker Desktop が止まっていても動く）
+- [x] 1.3 `docker compose -f ops/compose.yaml config` で、bind mount の相対パス（`./`・`../var/mailpit`）が主の worktree の `ops/` と `var/mailpit` の絶対パスに解かれ、project 名が `kotlin-local` になることを確かめる（Docker Desktop が止まっていても動く）
 
 ## 2. compose と Caddyfile（dashboard-local-proxy・dashboard-local-mail）
 
-- [ ] 2.1 `ops/compose.yaml` を design の 1 のとおりに書く（版の固定、`127.0.0.1` だけの公開、Mailpit の `MP_*`、`../var/mailpit` の bind mount、CA は `${HOME}/Library/Application Support/kotlin-caddy` の bind mount、`name: kotlin-local`）。`docker compose config` で、公開のアドレスが全て `127.0.0.1`、Mailpit に relay・forward・webhook・SpamAssassin・Rspamd の設定が無いことを確かめる
-- [ ] 2.2 `ops/Caddyfile` を design の 2 のとおりに直す（`default_bind` と空の `http://` を外す、`storage file_system /data/caddy`、`protocols h1 h2`、15 個の中継先を `host.docker.internal`、Mailpit を `mailpit:8025`、頭のコメント）。`caddy fmt` で整え、`caddy adapt` で 16 個の経路・中継先・HTTP/3 を広告しないことを確かめる
+- [x] 2.1 `ops/compose.yaml` を design の 1 のとおりに書く（版の固定、`127.0.0.1` だけの公開、Mailpit の `MP_*`、`../var/mailpit` の bind mount、CA は `${HOME}/Library/Application Support/kotlin-caddy` の bind mount、`name: kotlin-local`）。`docker compose config` で、公開のアドレスが全て `127.0.0.1`、Mailpit に relay・forward・webhook・SpamAssassin・Rspamd の設定が無いことを確かめる
+- [x] 2.2 `ops/Caddyfile` を design の 2 のとおりに直す（`default_bind` と空の `http://` を外す、`storage file_system /data/caddy`、`protocols h1 h2`、15 個の中継先を `host.docker.internal`、Mailpit を `mailpit:8025`、頭のコメント）。`caddy fmt` で整え、`caddy adapt` で 16 個の経路・中継先・HTTP/3 を広告しないことを確かめる
 - [ ] 2.3 （指示の後）`docker compose -f ops/compose.yaml run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile` が `Valid configuration` で 0 になる
 - [ ] 2.4 （指示の後）`up -d` で起動し、`lsof -nP -iTCP:80 -iTCP:443 -iTCP:1025 -iTCP:8025 -iTCP:2019 -sTCP:LISTEN` で `127.0.0.1` の 4 つだけで、2019 番が無いことを確かめる。`stop` の後に `127.0.0.1:443` に繋がらないことを確かめる。中の Caddy が設定の誤りで起動し直しを繰り返すときに、`127.0.0.1:443` の TCP がどう見えるか（design の 5）を、わざと誤った写しで確かめる
+
+2026-11-23 の確かめ（Docker Desktop は止まったまま）: `docker compose -f ops/compose.yaml config` が 0 で通り、project 名は `kotlin-local`、bind mount は主の worktree の `ops`・`var/mailpit` と `~/Library/Application Support/kotlin-caddy`（`create_host_path: false`）の絶対パスに解かれ、公開は全て `host_ip: 127.0.0.1`、Mailpit の環境変数に relay・forward・webhook・SpamAssassin・Rspamd は無い。手元の Caddy v2.11.9（イメージと同じ版）で `caddy fmt` は差分なし、`caddy adapt` で、storage が `/data/caddy`、待ち受けは `:443`（コンテナの中）、protocols は `h1`・`h2`、16 個の経路の中継先は 15 個が `host.docker.internal:{api}`・`host.docker.internal:{web}`、Mailpit が `mailpit:8025`。2.3・2.4 は上原が行う。
 
 ## 3. Mailpit の確かめ（dashboard-local-mail）
 
@@ -31,15 +33,19 @@ Docker Desktop の起動・コンテナの起動・sudo・hosts の書き換え�
 
 テストを先に書き、実装して通す。`/etc/hosts` には触れない。
 
-- [ ] 4.1 `ops/hosts_test.sh` を書く（design の 4 のテストの例: 区間が無い・古い・壊れた 4 つの形・区間の外の行と見出し・一覧に無い `kotlin-` の行・2 回目・`--check`・バックアップ・書けないとき・一覧が 16 個）。`HOSTS_FILE` に一時ファイルを渡す
-- [ ] 4.2 `ops/hosts.sh` を `/bin/sh` と標準の `awk`・`grep` で書く（一覧を Caddyfile から作る、区間の書き直し、移す行の表示、警告、バックアップ、流し込みで書く、壊れた区間は 2、`--check`、書けないときに sudo を促す）。`sh ops/hosts_test.sh` が通る
-- [ ] 4.3 一般のユーザーで `ops/hosts.sh --check` を本物の `/etc/hosts` に実行し、今の 16 行が区間の外にあるので 1 で終わり、違いが出て、`/etc/hosts` が変わらないことを確かめる（読むだけ）
+- [x] 4.1 `ops/hosts_test.sh` を書く（design の 4 のテストの例: 区間が無い・古い・壊れた 4 つの形・区間の外の行と見出し・一覧に無い `kotlin-` の行・2 回目・`--check`・バックアップ・書けないとき・一覧が 16 個）。`HOSTS_FILE` に一時ファイルを渡す
+- [x] 4.2 `ops/hosts.sh` を `/bin/sh` と標準の `awk`・`grep` で書く（一覧を Caddyfile から作る、区間の書き直し、移す行の表示、警告、バックアップ、流し込みで書く、壊れた区間は 2、`--check`、書けないときに sudo を促す）。`sh ops/hosts_test.sh` が通る
+- [x] 4.3 一般のユーザーで `ops/hosts.sh --check` を本物の `/etc/hosts` に実行し、今の 16 行が区間の外にあるので 1 で終わり、違いが出て、`/etc/hosts` が変わらないことを確かめる（読むだけ）
 - [ ] 4.4 DNS の cache を消すことが要るかを Apple の文書で確かめ、要れば `ops/hosts.sh` に足す
+
+2026-11-23 の確かめ: `sh ops/hosts_test.sh` は 47 個が通った。本物の `/etc/hosts` に一般のユーザーで `ops/hosts.sh --check` を実行し、区間の外の見出しと 16 行を「区間に移す行」として出し、違い（見出しが区間の印に、最後に `# END kotlin-local`）を出して 1 で終わった。前後で `/etc/hosts` の shasum は同じ、バックアップはできていない。ほかの区間（`# <<< wp-dev-env <<<` など）は違いに出ない。4.4 は外へ通信しない指示のため Apple の文書を見ていない。上原の確かめで、書き直した後に名前が引けるか（`dscacheutil -q host -a name …`）を見る。
 
 ## 5. 文書
 
-- [ ] 5.1 README を書き直す: 「必要なもの」（Docker Desktop 4.97 以上。brew の Caddy と Mailpit は要らない）、「Caddy とホスト名」（compose の起動・状態・ログ・reload・validate・停止、主の worktree の根で動かすこと、CA の案のとおりのルート証明書のパスと curl・Node・Firefox・Java、`sudo ops/hosts.sh` と `--check`、`lsof` では `com.docker.backend` が待ち受けること、502、ぶつかるとき）、「Mailpit（手元のメール）」（compose での起動、タグの決まり、試しのメールの送り方と見方、Link check などは外へ通信すること）、「古いものから移る」（`sudo caddy run` と brew の Mailpit を止める、`brew services stop`、CA を写す手順）、「テスト」（`sh ops/hosts_test.sh`）。`sudo caddy run`・`sudo caddy trust`・root.crt の権限・brew の Mailpit の起動の手順は消す
-- [ ] 5.2 `docs/kotlin-demo.md` の Caddy の起動の 1 行を compose の形に直す（原本は上原が直す）。`git grep -n -E 'caddy run|caddy trust|brew install mailpit'` で、archive の外に古い手順が残っていないことを確かめる
+- [x] 5.1 README を書き直す: 「必要なもの」（Docker Desktop 4.97 以上。brew の Caddy と Mailpit は要らない）、「Caddy とホスト名」（compose の起動・状態・ログ・reload・validate・停止、主の worktree の根で動かすこと、CA の案のとおりのルート証明書のパスと curl・Node・Firefox・Java、`sudo ops/hosts.sh` と `--check`、`lsof` では `com.docker.backend` が待ち受けること、502、ぶつかるとき）、「Mailpit（手元のメール）」（compose での起動、タグの決まり、試しのメールの送り方と見方、Link check などは外へ通信すること）、「古いものから移る」（`sudo caddy run` と brew の Mailpit を止める、`brew services stop`、CA を写す手順）、「テスト」（`sh ops/hosts_test.sh`）。`sudo caddy run`・`sudo caddy trust`・root.crt の権限・brew の Mailpit の起動の手順は消す
+- [x] 5.2 `docs/kotlin-demo.md` の Caddy の起動の 1 行を compose の形に直す（原本は上原が直す）。`git grep -n -E 'caddy run|caddy trust|brew install mailpit'` で、archive の外に古い手順が残っていないことを確かめる
+
+2026-11-23 の確かめ: `git grep -n -E 'caddy run|caddy trust|brew install mailpit'` で、archive と openspec の外に残るのは README の「古い手順から移る」と CA を写す説明だけ。`docs/kotlin-demo.md` を直した後に web の `npm test` は 62 個が通った。
 
 ## 6. 上原の確かめ（上原）
 
