@@ -70,7 +70,7 @@ services:
       - "127.0.0.1:443:443"
     volumes:
       - ./:/etc/caddy:ro
-      - caddy-ca:/data/caddy
+      - "${HOME}/Library/Application Support/kotlin-caddy:/data/caddy"
       - caddy-config:/config
     depends_on:
       - mailpit
@@ -97,7 +97,6 @@ services:
 
 volumes:
   caddy-config:
-  # caddy-ca は 3 の CA の案で決まる（bind mount にする）
 ```
 
 - **版の固定**: `caddy:2.11.9-alpine`・`axllent/mailpit:v1.34.0`（どちらも公式のイメージで、Docker Hub にタグがあることを確かめた）。上げるときは、この行を直す。代わりに考えたもの: digest（`@sha256:…`）まで固定する（同じタグの作り直しまで防げるが、読んで版がわからない。試作なのでタグにする）
@@ -154,9 +153,9 @@ mail.kotlin-dashboard.yamashita109.com {
 - **`default_bind 127.0.0.1` を外す**: コンテナの中で `127.0.0.1` に限ると、公開したポートから届かない。Mac の外から届かないことは compose の公開のアドレスで守る
 - **空の `http://` の区画を外す**: `default_bind` を http の転送の待ち受けにも当てるためのものだったので、要らなくなる。http から https への転送は Caddy の自動の転送のまま（公開の `127.0.0.1:80` が要る）
 - **中継先**: アプリへは `host.docker.internal:{ポート}`、Mailpit へは `mailpit:8025`（compose の既定のネットワークでサービス名が引ける）。`Host` はどちらも届いたまま渡る（中継先が http なので、v2.11 でも書き換えない）。アプリの Host の確かめ（自分の slot のホスト名）と Mailpit の `MP_ALLOWED_HOSTS` は今のまま通る
-- **`storage file_system /data/caddy`**: 今の固定の場所（`/Library/Application Support/kotlin-caddy`）の代わりに、コンテナの中の場所を明示する。mount する先は 3 の案で決まる
+- **`storage file_system /data/caddy`**: 今の固定の場所（`/Library/Application Support/kotlin-caddy`）の代わりに、コンテナの中の場所を明示する。そこに `~/Library/Application Support/kotlin-caddy` を mount する（3）
 - **`skip_install_trust`**: 残す（コンテナの中で信頼の一覧に入れても意味が無い）。`admin` は既定（コンテナの中の `localhost:2019`）のまま。`caddy reload` が使う。Mac の 2019 番は公開しない（`caddy trust` は使わなくなる）
-- **HTTP/3**: `servers { protocols h1 h2 }` で止める（推奨）。UDP の 443 を公開しないまま HTTP/3 を広告すると、ブラウザが UDP を試してから戻る。代わりの案: `127.0.0.1:443:443/udp` も公開する。この Caddy の書き方は、実装のときに `caddy adapt` で確かめる
+- **HTTP/3**: `servers { protocols h1 h2 }` で止める（上原の決定）。UDP の 443 は公開しない。UDP の 443 を公開しないまま HTTP/3 を広告すると、ブラウザが UDP を試してから戻るため。この Caddy の書き方は、実装のときに `caddy adapt` で確かめる
 - **アプリへの中継が届くか**: `host.docker.internal` は「ホストの内部の IP アドレス」に解決されるとあり、Mac の `127.0.0.1` だけの待ち受けに届くかはドキュメントに無い。tasks の最初に、Mac の `127.0.0.1` だけで待ち受ける試しのサーバーに、コンテナから `host.docker.internal` で繋いで確かめる。届かなければ、そこで止めて報告する（7 の「届かないとき」）
 
 ### 3. Caddy の CA
@@ -171,7 +170,7 @@ mail.kotlin-dashboard.yamashita109.com {
 | 見込み | **通らない見込み**。`/Library` は Docker Desktop の既定の共有に無く、設定で足す必要がある。足しても、bind mount は元の権限を保ち、鍵（root の 0600）と証明書の保存先（root の 0700）は一般のユーザーでは読み書きできない。Docker Desktop の共有は一般のユーザーの権限で動くので、コンテナの root でも読めない見込み（ドキュメントは「元の権限を保つ」までで、この組み合わせは書いていない） | 通る見込み。`/Users` の下は既定の共有で、一般のユーザーの持ち物 | 通る |
 | ルート証明書のパス | 今のまま | `~/Library/Application Support/kotlin-caddy/pki/authorities/local/root.crt` | 同じ |
 
-- 進め方: tasks で A を先に試す（Docker Desktop の共有に `/Library/Application Support/kotlin-caddy` を足し、`docker compose run --rm caddy ls -l /data/caddy/pki/authorities/local` で鍵が読めるか）。駄目なら B にする。B で写すコマンドの案（上原が実行する）:
+- **B に決まった**（上原、A は試さない）。写すコマンド（上原が 1 回だけ実行する。README にも書く）:
 
   ```sh
   D="$HOME/Library/Application Support/kotlin-caddy"
@@ -182,11 +181,10 @@ mail.kotlin-dashboard.yamashita109.com {
 
 - B の後の古い場所は消さない（戻すときのため）。B では鍵が一般のユーザーで読めるようになる。今の spec の「CA の鍵は一般のユーザーが読めてはならない」は、sudo で動く Caddy のためのものだった。B の場所は自分の HOME の下で 0700 にし、ほかのユーザーからは読めないことに置き換える
 - `/config`（Caddy の自動の保存）は名前つきの volume にする（持ち出すものが無い）
-- 第一の案を A にしたのは上原の指示のとおり。A が通らない見込みが高いので、B に進むかを上原に決めてもらう（「上原に決めてほしいこと」の 1）
 
 ### 4. hosts のスクリプト（`ops/hosts.sh`）
 
-- **ホスト名の一覧の出どころ**: `ops/Caddyfile` のサイトのアドレスから作る（推奨）。行の頭から `{ホスト名} {` の形で、`.yamashita109.com` で終わるものを拾う（今は 16 個）。Caddyfile が一覧の唯一の出どころになり、足したサイトが hosts から漏れない。代わりの案: 一覧のファイル（`ops/hostnames.txt`）を置き、Caddyfile と hosts の両方をそこから作る（Caddyfile を生成物にする仕組みが要り、snippet の引数のポートも一覧に持つことになる。重い）
+- **ホスト名の一覧の出どころ**: `ops/Caddyfile` のサイトのアドレスから作る（上原の決定）。行の頭から `{ホスト名} {` の形で、`.yamashita109.com` で終わるものを拾う（今は 16 個）。Caddyfile が一覧の唯一の出どころになり、足したサイトが hosts から漏れない。代わりの案: 一覧のファイル（`ops/hostnames.txt`）を置き、Caddyfile と hosts の両方をそこから作る（Caddyfile を生成物にする仕組みが要り、snippet の引数のポートも一覧に持つことになる。重い）
 - **区間の形**:
 
   ```
@@ -236,7 +234,7 @@ mail.kotlin-dashboard.yamashita109.com {
 ### 7. 移り方（README に書く）
 
 1. 古いものを止める: `sudo caddy run` の端末で Ctrl-C、brew の Mailpit の端末で Ctrl-C。`brew services list` に caddy・mailpit があれば `brew services stop`。brew の mailpit・caddy は消さなくてよい（消すなら `brew uninstall mailpit`）
-2. CA を写す（3 で B に決まったとき、1 回だけ）
+2. CA を写す（3 の B、1 回だけ、sudo）
 3. Docker Desktop を起動し、主の worktree の根で `docker compose -f ops/compose.yaml up -d`
 4. `sudo ops/hosts.sh`（今の 16 行を区間に移す）。`ops/hosts.sh --check` が 0
 5. アプリを起動して、`https://local1.kotlin-dashboard.yamashita109.com/` と `https://mail.kotlin-dashboard.yamashita109.com/` を開く
@@ -246,14 +244,14 @@ mail.kotlin-dashboard.yamashita109.com {
 ## Risks / Trade-offs
 
 - [`host.docker.internal` から Mac の `127.0.0.1` に届かない] → tasks の最初に試し、届かなければ止めて報告する（7 の「届かないとき」）
-- [CA を mount できない] → 3 の B か C。どちらも sudo が 1 回要る
+- [写した CA の場所を消すと、コンテナが新しい CA を作り、証明書の警告が出る] → README に、その場所を消さないことを書く。消したときは 3 の C の手順でキーチェーンに入れ直す
 - [Docker Desktop を止めると、Caddy と Mailpit が止まり、全てのホスト名が開けなくなる] → README に書く。dashboard の画面でも Caddy が待ち受けていないと出る
 - [別の worktree から `up` すると、その worktree の mount で作り直される] → README に、主の worktree の根で動かすことを書く。project 名を固定しているので、2 つ並んで動くことは無い
 - [1025・8025・80・443 がほかのもの（brew の Caddy・Mailpit、ほかの compose）とぶつかる] → README に、古いものを止める手順を書く。ぶつかると `up` がポートの誤りで止まる
 - [hosts のスクリプトが `/etc/hosts` を壊す] → 書く前のバックアップ、壊れた区間では書かない、一時ファイルで作ってから流し込む、テスト
 - [Caddyfile のサイトの書き方を変えると、一覧の拾い方が合わなくなる] → テストで 16 個を確かめる。数が変わったらテストを直す
 - [Link check・HTML check・Screenshot を画面で押すと、メールの中の URL へ通信する] → 試しのメールの URL は `example.com` だけにする。README に書く
-- [ADR 0007 と食い違う（Caddy の起動のしかた、`caddy trust`、hosts を手で編集）] → ADR の直しは meta の側で上原が決める
+- [ADR 0007 と食い違う（Caddy の起動のしかた、`caddy trust`、hosts を手で編集）] → meta で ADR 0008 を作り、ADR 0007 のその部分を置き換える（上原）
 
 ## Migration Plan
 
@@ -275,9 +273,10 @@ mail.kotlin-dashboard.yamashita109.com {
 5. Caddy と Mailpit を docker compose（Docker Desktop）で動かす
 6. `/etc/hosts` は、スクリプトが `# BEGIN kotlin-local`〜`# END kotlin-local` の区間だけを書き直す
 
-## 上原に決めてほしいこと
+2026-11-23（compose と hosts の細かいところ、上原。`/tmp/kotlin-host/approve-compose-hosts.md`）:
 
-1. CA: A（今の場所を mount）を先に試し、通らなければ B（1 回だけ sudo で `~/Library/Application Support/kotlin-caddy` に写す）にする（推奨）。それとも、A を試さずに B にするか、C（新しい CA を作ってキーチェーンに入れ直す）にするか
-2. ホスト名の一覧: `ops/Caddyfile` のサイトのアドレスから拾う（推奨）か、一覧のファイルから Caddyfile と hosts の両方を作るか
-3. HTTP/3: 止める（`protocols h1 h2`、推奨）か、UDP の 443 も公開するか
-4. ADR 0007 の直し: この change の後に、meta の側で ADR 0007 を直すか、新しい ADR にするか（この change では ADR に触れない）
+7. CA は B。A は試さない。上原が 1 回だけ sudo で `~/Library/Application Support/kotlin-caddy` に写し、持ち主を上原にして mount する。キーチェーンの登録はやり直さない
+8. ホスト名の一覧は `ops/Caddyfile` のサイトのアドレスから拾う
+9. HTTP/3 は止める（`servers { protocols h1 h2 }`）。UDP の 443 は公開しない
+10. ADR は meta で新しい ADR 0008 を作る（ADR 0007 の Caddy の起動と hosts の部分を置き換える）。この change では ADR に触れない
+11. Docker Desktop が要る確かめは上原が行う。archive はその後

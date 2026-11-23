@@ -16,7 +16,7 @@
 - **Mailpit**: 3 つのアプリ × 5 つの slot で 1 つだけ動かす（共有）。どのアプリのどの slot から届いたかは、送る側が付ける `X-Tags`（`mypage, slot-1` のように、アプリと slot）で見分ける。SMTP は `1025`、Web の画面と API は `8025`。認証と TLS は使わない。外へ通信しない（relay・forward・webhook を設定せず、版の確かめ・逆引き・外の CSS とフォントを止める）。メールは dashboard の主の worktree の `var/mailpit/mailpit.db` に、上限 500 件で保存する
 - **compose**: `ops/compose.yaml` を足す。Caddy（`caddy:2.11.9-alpine`）と Mailpit（`axllent/mailpit:v1.34.0`）の 2 つ。Mac の側に公開するのは `127.0.0.1` の 80・443・1025・8025 だけ。起動は `docker compose -f ops/compose.yaml up -d`
 - **BREAKING** Caddy を Mac の上の `sudo caddy run` から、compose のコンテナに移す。各アプリへの中継先を `127.0.0.1:{ポート}` から `host.docker.internal:{ポート}` に変える。アプリは今のまま Mac の `127.0.0.1` だけで待ち受ける。Mailpit へは compose のサービス名（`mailpit:8025`）で繋ぐ。コンテナの中では全てのアドレスで待ち受け、公開を `127.0.0.1` に絞るので、`default_bind 127.0.0.1` と空の `http://` の区画を外す
-- **BREAKING** Caddy の CA の置き場所: 今の `/Library/Application Support/kotlin-caddy` の CA を使い続ける（キーチェーンの登録をやり直さない）。コンテナから直接 mount できなければ、1 回だけ sudo で一般のユーザーの持ち物の場所に写して mount する。ルート証明書のパスが変わる
+- **BREAKING** Caddy の CA の置き場所: 今の `/Library/Application Support/kotlin-caddy` の CA を使い続ける（キーチェーンの登録をやり直さない）。1 回だけ sudo で `~/Library/Application Support/kotlin-caddy` に写して持ち主を自分にし、そこを mount する。ルート証明書のパスが変わる
 - `ops/Caddyfile` に、Mailpit の画面のホスト名 `mail.kotlin-dashboard.yamashita109.com` を足す
 - **hosts**: `ops/hosts.sh` を足す。`ops/Caddyfile` のサイトのアドレスからホスト名の一覧を作り、`/etc/hosts` の `# BEGIN kotlin-local`〜`# END kotlin-local` の区間だけを書き直す。何度実行しても同じになる。`--check` は一般のユーザーで、合うかだけを見る。区間の外の Kotlin 試作の行は、表示してから区間に移す。書く前にバックアップを取る。テストは一時ファイルで行う
 - README とデモの手順の写し（`docs/kotlin-demo.md`）の Caddy と Mailpit の手順を、compose と `ops/hosts.sh` の形に書き直す。brew の mailpit と `sudo caddy run`・`sudo caddy trust`・root.crt の権限の手順は消し、古いものを止める手順だけを残す
@@ -41,5 +41,5 @@
 - 設定: `ops/Caddyfile`（全体の設定、15 個の中継先、Mailpit のサイト）
 - 文書: `README.md`（Caddy・hosts・Mailpit の節、必要なもの、テスト）、`docs/kotlin-demo.md`（Caddy の起動の 1 行。原本は上原が直す）
 - コード: なし（api・web は変えない）。dashboard の slot の画面は今のまま `127.0.0.1:443` の TCP の待ち受けを見る（design の「dashboard の slot の画面」）
-- 手元の環境: Docker Desktop 4.98.0（`docker compose` v5.6.1、2026-11-23 に確認）。brew の mailpit と `sudo caddy run` は使わなくなる。CA を写すなら sudo が 1 回要る
-- 関係するもの: ADR 0007 の「Caddy」と「帰結」（`sudo`・`caddy trust`・hosts を手で編集）は、この change と合わなくなる。ADR の直しは meta の側で上原が決める。kotlin-mypage-app は 003.02 で、この change の SMTP の宛先と `X-Tags` の決まりに合わせる
+- 手元の環境: Docker Desktop 4.98.0（`docker compose` v5.6.1、2026-11-23 に確認）。brew の mailpit と `sudo caddy run` は使わなくなる。CA を写すのに sudo が 1 回要る
+- 関係するもの: ADR 0007 の「Caddy」と「帰結」（`sudo`・`caddy trust`・hosts を手で編集）は、この change と合わなくなる。meta で ADR 0008 を作り、その部分を置き換える（上原）。kotlin-mypage-app は 003.02 で、この change の SMTP の宛先と `X-Tags` の決まりに合わせる

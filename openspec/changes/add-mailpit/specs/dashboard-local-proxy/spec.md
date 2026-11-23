@@ -41,7 +41,7 @@ ops/Caddyfile は、compose の Caddy のイメージの中の caddy validate（
 
 ### Requirement: CA の保存場所は固定し、ルート証明書は誰でも読める
 **Reason**: Caddy を sudo の caddy run から compose のコンテナに移すので、/Library/Application Support/kotlin-caddy に root で保存し、root.crt だけを手で読めるようにする形は使わなくなる。
-**Migration**: 「CA は bind mount した場所に保存し、今の CA を使い続ける」に置き換える。今の CA は、そのまま mount するか、一般のユーザーの持ち物の場所に 1 回だけ写して mount する（design の 3）。
+**Migration**: 「CA は bind mount した場所に保存し、今の CA を使い続ける」に置き換える。今の CA は、一般のユーザーの持ち物の ~/Library/Application Support/kotlin-caddy に 1 回だけ写して mount する（design の 3）。
 
 ## ADDED Requirements
 

@@ -1,6 +1,6 @@
 # Tasks
 
-2026-11-23 に、Caddy と Mailpit を compose に、hosts をスクリプトに広げた（`/tmp/kotlin-host/compose-hosts.md`）。広げた版は承認待ち（判断が要る点は design.md の「上原に決めてほしいこと」）。
+2026-11-23 に、Caddy と Mailpit を compose に、hosts をスクリプトに広げた（`/tmp/kotlin-host/compose-hosts.md`）。広げた版も同じ日に上原の承認を得た（design.md の「決まったこと」の 5〜11）。
 
 前の版（brew の Mailpit と `sudo caddy run`）で済ませたこと（c393ccd）: `ops/Caddyfile` に Mailpit のサイトを足した（中継先は `127.0.0.1:8025`）。README に brew の Mailpit の節と hosts の 16 行を書いた。保存先とポートを差し替えた Caddy の写しで、Mailpit のホスト名が止まっているときに 502、http が 308 で https に転送されることを確かめた。下の tasks で、これらを compose の形に書き直す。
 
@@ -9,12 +9,12 @@ Docker Desktop の起動・コンテナの起動・sudo・hosts の書き換え�
 ## 1. 前提を確かめる（実装の前に。届かなければ止めて報告）
 
 - [ ] 1.1 （指示の後）Docker Desktop を起動した状態で、Mac の `127.0.0.1` だけで待ち受ける試しのサーバー（`python3 -m http.server --bind 127.0.0.1 18999` を一時ディレクトリで）を立て、`docker run --rm caddy:2.11.9-alpine wget -qO- http://host.docker.internal:18999/` で届くかを確かめる。終わったら試しのサーバーを止める。届かなければ止めて、design の 7 の「届かないとき」の案を報告する
-- [ ] 1.2 （指示の後）CA の案 A: Docker Desktop の共有に `/Library/Application Support/kotlin-caddy` を足せるか（上原）、足した後に `docker run --rm -v "/Library/Application Support/kotlin-caddy:/data/caddy:ro" caddy:2.11.9-alpine ls -l /data/caddy/pki/authorities/local` で鍵が読めるかを確かめる。読めなければ、上原の決定のとおり B か C に進む
+- [ ] 1.2 （上原）README の手順で、今の CA を `~/Library/Application Support/kotlin-caddy` に写し、持ち主を自分にする。`ls -l "$HOME/Library/Application Support/kotlin-caddy/pki/authorities/local"` で、root.crt と root.key が自分の持ち物になっていることを確かめる
 - [ ] 1.3 `docker compose -f ops/compose.yaml config` で、bind mount の相対パス（`./`・`../var/mailpit`）が主の worktree の `ops/` と `var/mailpit` の絶対パスに解かれ、project 名が `kotlin-local` になることを確かめる（Docker Desktop が止まっていても動く）
 
 ## 2. compose と Caddyfile（dashboard-local-proxy・dashboard-local-mail）
 
-- [ ] 2.1 `ops/compose.yaml` を design の 1 のとおりに書く（版の固定、`127.0.0.1` だけの公開、Mailpit の `MP_*`、`../var/mailpit` の bind mount、CA の mount は 1.2 の結果の案、`name: kotlin-local`）。`docker compose config` で、公開のアドレスが全て `127.0.0.1`、Mailpit に relay・forward・webhook・SpamAssassin・Rspamd の設定が無いことを確かめる
+- [ ] 2.1 `ops/compose.yaml` を design の 1 のとおりに書く（版の固定、`127.0.0.1` だけの公開、Mailpit の `MP_*`、`../var/mailpit` の bind mount、CA は `${HOME}/Library/Application Support/kotlin-caddy` の bind mount、`name: kotlin-local`）。`docker compose config` で、公開のアドレスが全て `127.0.0.1`、Mailpit に relay・forward・webhook・SpamAssassin・Rspamd の設定が無いことを確かめる
 - [ ] 2.2 `ops/Caddyfile` を design の 2 のとおりに直す（`default_bind` と空の `http://` を外す、`storage file_system /data/caddy`、`protocols h1 h2`、15 個の中継先を `host.docker.internal`、Mailpit を `mailpit:8025`、頭のコメント）。`caddy fmt` で整え、`caddy adapt` で 16 個の経路・中継先・HTTP/3 を広告しないことを確かめる
 - [ ] 2.3 （指示の後）`docker compose -f ops/compose.yaml run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile` が `Valid configuration` で 0 になる
 - [ ] 2.4 （指示の後）`up -d` で起動し、`lsof -nP -iTCP:80 -iTCP:443 -iTCP:1025 -iTCP:8025 -iTCP:2019 -sTCP:LISTEN` で `127.0.0.1` の 4 つだけで、2019 番が無いことを確かめる。`stop` の後に `127.0.0.1:443` に繋がらないことを確かめる。中の Caddy が設定の誤りで起動し直しを繰り返すときに、`127.0.0.1:443` の TCP がどう見えるか（design の 5）を、わざと誤った写しで確かめる
