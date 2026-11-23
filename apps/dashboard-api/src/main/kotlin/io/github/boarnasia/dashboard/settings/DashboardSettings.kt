@@ -1,6 +1,7 @@
 package io.github.boarnasia.dashboard.settings
 
 import io.github.boarnasia.dashboard.web.ApiException
+import org.slf4j.LoggerFactory
 import org.springframework.core.env.Environment
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Component
@@ -77,4 +78,13 @@ data class SettingStatus(val name: String, val value: String?, val status: Strin
 @Component
 class DashboardSettingsProvider(env: Environment) {
     val settings: DashboardSettings = DashboardSettings.from(env)
+
+    // 同じ slot のアプリが同じ core.db を共有しているかを、起動のログで確かめられるようにする
+    init {
+        val log = LoggerFactory.getLogger(javaClass)
+        when (val db = settings.dbPath) {
+            null -> log.info("core.db: ${DashboardSettings.DB} が未設定です")
+            else -> log.info("core.db: {}{}", db, if (Files.isRegularFile(db)) "" else "（ファイルはまだありません）")
+        }
+    }
 }

@@ -2,8 +2,8 @@
 
 ## 1. 起動のログ（dashboard-settings）
 
-- [ ] 1.1 `DotEnvTest` に、空白を含む `~/` の `CORE_DB_PATH` が絶対パスに解決され、そのパスが起動のログに出るテストと、未設定のときのテストを足す
-- [ ] 1.2 `DashboardSettingsProvider` で、設定を作った直後に core.db のパスを INFO で 1 行出す
+- [x] 1.1 `DotEnvTest` に、空白を含む `~/` の `CORE_DB_PATH` が絶対パスに解決され、そのパスが起動のログに出るテストと、未設定のときのテストを足す
+- [x] 1.2 `DashboardSettingsProvider` で、設定を作った直後に core.db のパスを INFO で 1 行出す
 
 ## 2. 文書
 
