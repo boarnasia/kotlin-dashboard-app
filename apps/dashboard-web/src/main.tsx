@@ -8,10 +8,19 @@ import '@fontsource/ibm-plex-sans-jp/700.css'
 import '@fontsource/jetbrains-mono/400.css'
 import '@fontsource/jetbrains-mono/500.css'
 import { App } from './App'
+import { Prototype } from './Prototype'
+import { SlotHelp } from './SlotHelp'
+import { simulate, slotMock } from './slotMock'
 import './index.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    {location.pathname === '/slots-b/help' ? (
+      <SlotHelp />
+    ) : location.pathname === '/slots-b' || location.pathname === '/slots-a' ? (
+      <Prototype rows={location.pathname === '/slots-b'} data={slotMock} run={simulate} />
+    ) : (
+      <App />
+    )}
   </StrictMode>,
 )

@@ -64,10 +64,10 @@ function useCopied(): [boolean, (value: string) => Promise<void>] {
 }
 
 /** 文字のボタン（例「URL をコピー」）。押すとコピーし、少しの間「コピーしました」と出す。 */
-export function CopyButton({ value, label, children, className = 'btn', title }: { value: string; label?: string; children: ReactNode; className?: string; title?: string }) {
+export function CopyButton({ value, label, children, className = 'btn', title, tip }: { tip?: string; value: string; label?: string; children: ReactNode; className?: string; title?: string }) {
   const [copied, copy] = useCopied()
   return (
-    <button type="button" className={className} aria-label={label} title={title} onClick={() => copy(value)}>
+    <button type="button" className={className} aria-label={label} title={title} data-tip={tip} onClick={() => copy(value)}>
       {children}
       <span role="status" className="sr-only">{copied ? 'コピーしました' : ''}</span>
       {copied && <span aria-hidden="true" className="text-xs text-accent">✓</span>}
