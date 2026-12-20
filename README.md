@@ -157,7 +157,7 @@ core.db は、同じ slot の mypage・admin・dashboard・CLI が共有する 1
 
 | 画面 | 中身 |
 | --- | --- |
-| スロット | 隣の 3 つのリポジトリの worktree を、`.env` の `LOCAL_SLOT` で slot（行）× アプリ（列）に並べる。api・web のポートと Caddy・Mailpit の待ち受けを TCP で確かめ、5 秒ごとに読み直す（タブが隠れている間は止める）。slot の見出しに、core.db を共有しているか（分かれていれば警告）と、その slot のメールの数（押すとメールの画面をその slot で開く）を出す。開く・DB を見る・URL のコピー・起動コマンドや worktree を作るコマンドのコピー。下に seed の代表のアカウントのコピー |
+| スロット | 隣の 3 つのリポジトリの worktree を、`.env` の `LOCAL_SLOT` で slot ごとの枠に並べ、mypage・admin・dashboard を行にする。api・web のポートと Caddy・Mailpit の待ち受けを TCP で確かめ、5 秒ごとに読み直す（タブが隠れている間は止める）。mypage と admin の API・Web を、サービス・アプリ・slot の単位で起動・停止・再起動する（下の「スロットの画面から起動・停止する」）。slot の見出しに、core.db を共有しているか（分かれていれば警告）と、その slot のメールの数を出す。開く・DB を見る・URL のコピー・起動コマンドや worktree を作るコマンドのコピー・起動のログ。状態の名前と右下のボタンからヘルプ（`/slots/help`）を開く。下に seed の代表のアカウントのコピー |
 | DB | slot を選び、worktree ごとの DB（mypage は core.db・mypage.db、admin は core.db・admin.db、dashboard は CLI が使う core.db）を読み取り専用で見る。同じファイル（実体のパスで比べる）を指す core.db は「slot N で共有」の 1 行にまとめ、指しているアプリと api が起動中かを札で出す。同じ slot でほかと違う core.db を指すアプリがあれば警告を出し、直す `CORE_DB_PATH=…` の行をコピーできる。列の名前で並べ替え（全ての行にかける）、この頁の行の絞り込み（`/`）、`↑↓` で行を移る、行の詳しい表示と JSON のコピー。パスワードとトークンのハッシュの列は隠す（表では `••••••`、詳しい表示では「（隠す）」） |
 | CLI | 対象の core.db を DB の一覧から選び、決めたコマンドだけをボタンで実行する。作り直して seed を入れる（`db reset --yes` → `seed all`、確認あり）・`db migrate`・`db status`・`db reset --yes`（確認あり）・`seed all`・会員・商品・注文・お知らせの一覧・公開中のお知らせ・在庫の履歴。一覧は seed の dashboard 用の管理者 `S-000006` で読む。同じファイルを指す core.db は 1 つの対象にまとめ、それを開いている mypage・admin の api が起動中なら全て警告に出す（止めはしない） |
 | メール | dashboard-api が Mailpit を読むだけで中継し、届いたメールを新しい順に出す。slot・アプリで絞る（件数つき）、件名・宛先・注文番号で絞る（`/`）、`↑↓` で移る。同じ Message-ID のメールには「同じ送信 ×N」。選んだメールの差出人・宛先・Message-ID・X-Tags・ジョブ（種類と対象の公開 ID）・本文（text）。ジョブのキー（内部 ID）はメールに無いので出さない。Mailpit が止まっていれば理由と起動のコマンドのコピーを出す。消す・送る・既読にする、はしない |
@@ -171,7 +171,10 @@ core.db は、同じ slot の mypage・admin・dashboard・CLI が共有する 1
 | パス | 中身 |
 | --- | --- |
 | `GET /api/settings` | 設定（`CORE_CLI_PATH`・`CORE_DB_PATH`・`CORE_SEED_DIR`）の状態 |
-| `GET /api/slots` | 3 つのリポジトリの worktree（パス・ブランチ・slot・ポートの待ち受け・DB の ID とパス）、DB の実体のパス）、Caddy と Mailpit（1025・8025）の待ち受け、警告（`DUPLICATE_SLOT`・`REPO_NOT_FOUND`・`GIT_FAILED`）。読むだけで、git の結果は 10 秒使い回す |
+| `GET /api/slots` | 3 つのリポジトリの worktree（パス・ブランチ・slot・ポートの待ち受け・DB の ID とパス）、DB の実体のパス）、Caddy と Mailpit（1025・8025）の待ち受け、警告（`DUPLICATE_SLOT`・`REPO_NOT_FOUND`・`GIT_FAILED`）、worktree ごとの API・Web のサービスの状態（`services`）。読むだけで、git の結果は 10 秒使い回す |
+| `POST /api/slots/{N}/operations` | mypage・admin の API・Web の起動・停止・再起動。本文は `{"action":"start","targets":["mypage.api"],"worktrees":{"mypage":"/abs/path"}}`。202 で操作の ID を返す。dashboard は対象外 |
+| `GET /api/operations/{ID}` | 操作のサービスごとの結果と今の状態 |
+| `GET /api/slots/{N}/services/{ID}/log` | dashboard が起動したサービスの直近の起動のログ（伏せたもの、500 行まで） |
 | `GET /api/db/sources/{dbId}/tables` | その DB の表の一覧とファイルの大きさ・更新時刻。DB は `/api/slots` の ID だけで選ぶ（パスは受けない） |
 | `GET /api/db/sources/{dbId}/tables/{表}/rows` | 行（`limit`・`offset`・`sort`・`order`） |
 | `GET /api/cli/commands`・`POST /api/cli/commands/{id}/runs` | CLI のコマンドの一覧と実行。本文の `target` に core の DB の ID を入れると、その core.db に対して実行する（省けば `.env` の `CORE_DB_PATH`） |
@@ -180,6 +183,22 @@ core.db は、同じ slot の mypage・admin・dashboard・CLI が共有する 1
 | `GET /api/mail/messages/{id}` | 1 通の X-Tags・Message-ID・本文（text）。既読にしない `GET /api/v1/message/{ID}/raw` を読んで解く（`/api/v1/message/{ID}` と `/view/{ID}.txt` は既読にするので使わない） |
 
 隣のリポジトリは、dashboard の主の worktree（git の共通のディレクトリを持つもの）の親のディレクトリから探す。ほかの worktree の slot と DB のパスは、その worktree の `.env` から求める（無ければ `./var/*.db`。環境変数での上書きは見えない）。Mailpit は `http://127.0.0.1:8025` に固定で（`.env` では変えない）、接続と応答はそれぞれ 1 秒で打ち切る。繋がらなければ 503 の `MAILPIT_UNREACHABLE`・`MAILPIT_TIMEOUT`、Mailpit のエラーは 502 の `MAILPIT_BAD_RESPONSE`。メールアドレスと本文はログに出さない。
+
+### スロットの画面から起動・停止する
+
+1. dashboard の api と web を起動し、スロットの画面を開く（自分の slot に「この画面」の印が付く）
+2. 起動したいアプリの行で「起動」「まとめて起動」「残りを起動」、slot の見出しで「一括起動」を押す。状態は起動処理中から稼働中になる。API は初回のビルドで数分かかることがある
+3. 起動失敗になったら「ログを見る」で原因を確かめ、直してから「再試行」を押す。結果のうち失敗や断られた理由は slot の枠に出る
+4. 止めるときは「停止」「まとめて停止」「一括停止」を押す
+
+- 起動するコマンドは固定で、各リポジトリの README と同じ（API は worktree の根で `./gradlew --no-daemon --console=plain bootRun`、mypage は `:apps:mypage-api:bootRun`。Web は `apps/{アプリ}-web` で `npm run dev`）。Gradle のデーモンを使わないのは、アプリのプロセスを dashboard の子孫にして、停止で残さないため。`npm` は dashboard の api を起動した端末の `PATH` から探す
+- 子の環境からは `LOCAL_SLOT`・`CORE_*`・`MYPAGE_*`・`ADMIN_*`・`SPRING_*`・`SERVER_*`・`DASHBOARD_*` を外すので、相手の worktree の `.env` がそのまま使われる
+- 端末など dashboard の外で起動したものは「dashboard の外で起動」と出て、停止・再起動しない。起動した端末で止める
+- 同じ slot に同じアプリの worktree が 2 つある・ディレクトリが無い・`LOCAL_SLOT` が不正なときは操作できない。画面を開いたあとに worktree が変わっていたら、要求は断られる（読み直してからやり直す）
+- 待ち受けまでの上限は API 240 秒・Web 90 秒、停止の猶予は 15 秒。越えたら子孫まで強制で止める（`dashboard.process.api-start-timeout` などのプロパティで変えられる）
+- dashboard の api を止めると、dashboard が起動したプロセスも止まる。ログはメモリにだけ持ち、dashboard を起動し直すと消える
+- ログはパスワード・トークン・メールアドレス・ホームのパスなどを伏せてから溜める。伏せ字は完全ではないので、人に渡す前に確かめる
+- 要求は 127.0.0.1 の dashboard だけが受け、Host と Origin がこの dashboard のもので、`Content-Type: application/json` のものだけを受け付ける
 
 ## 決めごと
 

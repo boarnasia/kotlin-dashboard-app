@@ -38,14 +38,6 @@ export function createCommand(view: SlotsView | null, app: AppKey, slot: number)
   ].join(' && ')
 }
 
-export type CellState = 'up' | 'partial' | 'down'
-export function cellState(wt: Worktree): CellState {
-  const api = !!wt.api?.listening
-  const web = !!wt.web?.listening
-  return api && web ? 'up' : api || web ? 'partial' : 'down'
-}
-export const STATE_LABEL: Record<CellState, string> = { up: '起動中', partial: '一部だけ起動', down: '停止' }
-
 export function worktreesIn(view: SlotsView | null, slot: number, app?: AppKey): Worktree[] {
   return (view?.worktrees ?? []).filter((w) => w.slotValid && w.slot === slot && (!app || w.app === app))
 }

@@ -8,10 +8,10 @@ import '@fontsource/ibm-plex-sans-jp/700.css'
 import '@fontsource/jetbrains-mono/400.css'
 import '@fontsource/jetbrains-mono/500.css'
 import { App } from './App'
+import { SlotHelp } from './SlotHelp'
+import { HELP_PATH } from './tabs/SlotsTab'
 import './index.css'
 
 createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
+  <StrictMode>{location.pathname === HELP_PATH ? <SlotHelp /> : <App />}</StrictMode>,
 )
