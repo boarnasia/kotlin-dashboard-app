@@ -1,29 +1,29 @@
-.preview {max-width:1360px;margin:auto;padding:0 24px}
-.preview .btn {font-size:12px;height:30px;padding:0 10px;justify-content:center}
-.preview .icon-btn {width:30px;padding:0}
-.slot-cards {display:grid;grid-template-columns:96px repeat(3,minmax(0,1fr));gap:12px}
-.service-box {display:flex;align-items:center;gap:6px;background:var(--color-page);border-radius:6px;padding:7px 8px;font-size:12px;flex-wrap:wrap}
-.service-box select {color:transparent;appearance:none;background-image:none;width:20px;height:22px;cursor:pointer;border-radius:4px;background:var(--color-surface);border:1px solid var(--color-line)}
-.service-box option {color:var(--color-ink)}
+.slot-board .btn {font-size:12px;height:30px;padding:0 10px;justify-content:center}
+.slot-board .icon-btn {width:30px;padding:0}
+.service-box {display:flex;align-items:center;gap:6px;border-radius:6px;font-size:12px;flex-wrap:wrap}
 .control-row {display:grid;grid-template-columns:1.15fr .85fr .75fr 1.35fr 1.2fr;gap:16px;align-items:center;padding:13px 18px;border-top:1px solid var(--color-line-soft)}
-.control-row .service-box {background:transparent;padding:0}
-.preview dialog {margin:auto;padding:24px;width:min(460px,95vw);color:inherit}
-.preview dialog::backdrop {background:#18181b55}
+.control-row .control-span {grid-column:2/-1}
+.control-row > .warnbox.control-span {grid-column:1/-1}
+.slot-board .log-dialog {margin:auto;padding:20px 24px;width:min(820px,95vw);color:inherit;overflow:visible}
+.slot-board .log-dialog::backdrop {background:#18181b55}
+.log-body {max-height:60vh;overflow:auto;margin:0;padding:12px 14px;border-radius:6px;background:var(--color-page);white-space:pre-wrap;word-break:break-all;font-size:11.5px;line-height:1.55}
+.log-link {cursor:pointer;background:none;border:0;padding:0}
+.notices {list-style:none;margin:0;padding:0 18px 10px;display:grid;gap:6px}
+.notice {display:flex;align-items:center;gap:8px;border-radius:6px;padding:4px 4px 4px 10px;font-size:12px;background:var(--color-page)}
+.notice span {flex:1}
+.notice.error {background:#FDF2F2;color:var(--color-danger)}
+.notice.warn {background:var(--color-warn-bg);color:var(--color-warn-ink)}
 @media(max-width:1150px){
-.slot-cards {grid-template-columns:repeat(3,minmax(0,1fr))}
-.slot-label {grid-column:1/-1;flex-direction:row;align-items:center;gap:10px}
 .control-row {grid-template-columns:repeat(3,minmax(0,1fr))}
 .control-row.labels {display:none}
 }
 @media(max-width:900px){
-.slot-cards,.control-row {grid-template-columns:1fr}
-.slot-cards.labels {display:none}
-.preview {padding:0 14px}
+.control-row {grid-template-columns:1fr}
+.control-row .control-span {grid-column:auto}
 }
-.service-box select {background:var(--color-surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%233F3E3A' stroke-width='1.5'/%3E%3C/svg%3E") center/16px no-repeat}
 
 .with-help {padding-bottom:96px}
-.preview .help-link {
+.slot-board .help-link {
   position:fixed; right:22px; bottom:20px; z-index:10; gap:8px;
   height:42px; padding:0 17px; border-radius:24px; font-size:14px; font-weight:600;
   box-shadow:0 3px 12px #18181b24;
@@ -38,12 +38,14 @@
   box-shadow:0 2px 8px #18181b20;
 }
 .with-help .copy-val:is(:hover,:focus-visible)::after {content:attr(aria-label)}
-.with-help .btn:disabled {opacity:1;color:var(--color-faint);background:var(--color-page)}
 .with-help .btn.help-link {position:fixed}
-.with-help dialog {overflow:visible}
+.with-help .btn:disabled {opacity:1;color:var(--color-faint);background:var(--color-page)}
 @media(max-width:1150px){
   .with-help :is([data-tip],.copy-val):is(:hover,:focus-visible)::after {position:fixed;bottom:76px;right:16px}
 }
+.with-help .status-help {color:inherit;text-decoration:underline dotted;text-underline-offset:3px}
+.with-help .status-help:hover,.with-help .status-help:focus-visible {text-decoration-style:solid}
+
 .guide {max-width:1000px;margin:auto;padding:32px 24px 80px;line-height:1.8}
 .guide h1 {font-size:26px;margin:10px 0 4px}
 .guide h2 {font-size:17px;margin-bottom:12px}
@@ -52,13 +54,7 @@
 .guide dt {font-weight:600}
 .guide dd,.guide p {color:var(--color-ink-2)}
 .guide aside {align-self:start;position:sticky;top:24px;display:grid;gap:10px}
-@media(max-width:760px){.guide aside{position:static}.guide dl{display:block}.guide dd{margin-bottom:12px}.guide article{padding:16px}}
-@media (min-width:1151px) and (max-width:1600px) {
-  .with-help > section:last-child {margin-right:clamp(0px, calc(800px - 50vw), 110px)}
-}
-.with-help .status-help {color:inherit;text-decoration:underline dotted;text-underline-offset:3px}
-.with-help .status-help:hover,.with-help .status-help:focus-visible {text-decoration-style:solid}
 .guide .state-entry {grid-column:1/-1;display:grid;grid-template-columns:subgrid;scroll-margin-top:100px}
 .guide .state-entry[aria-current="location"] {background:var(--color-accent-soft);border-radius:5px;box-shadow:0 0 0 6px var(--color-accent-soft)}
 .guide .state-entry[aria-current="location"] dt {color:var(--color-accent-strong)}
-@media(max-width:760px){.guide .state-entry {display:block}}
+@media(max-width:760px){.guide aside{position:static}.guide dl{display:block}.guide dd{margin-bottom:12px}.guide article{padding:16px}.guide .state-entry {display:block}}

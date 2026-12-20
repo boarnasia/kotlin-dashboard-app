@@ -1,5 +1,9 @@
 package io.github.boarnasia.dashboard.slots
 
+import io.github.boarnasia.dashboard.process.ProcessSupervisor
+import io.github.boarnasia.dashboard.process.ServiceKey
+import io.github.boarnasia.dashboard.process.ServiceKind
+import io.github.boarnasia.dashboard.process.ServiceView
 import io.github.boarnasia.dashboard.settings.DashboardSettingsProvider
 import io.github.boarnasia.dashboard.settings.LocalSlot
 import org.springframework.beans.factory.annotation.Value
@@ -20,6 +24,7 @@ data class WorktreeView(
     val slot: Int?, val slotRaw: String?, val slotValid: Boolean,
     val api: PortView?, val web: PortView?, val url: String?,
     val databases: List<DbView>,
+    val services: List<ServiceView> = emptyList(),
 )
 data class AppView(val app: String, val number: Int, val repo: String, val repoPath: String, val found: Boolean)
 data class SelfView(val app: String, val slot: Int, val worktreePath: String)
@@ -42,6 +47,7 @@ class SlotScanner(
     private val localSlot: LocalSlot,
     // テストで一時ディレクトリのリポジトリを見せるため。bootRun の作業ディレクトリはリポジトリの根
     @Value("\${dashboard.self-dir:.}") selfDir: String,
+    private val supervisor: ProcessSupervisor? = null,
 ) {
     private val git = Git()
     private val locator = RepoLocator(git, Path.of(selfDir))
@@ -105,6 +111,13 @@ class SlotScanner(
                 web = slot?.let { PortView(f.app.webPort(it), listening.getValue(f.app.webPort(it))) },
                 url = slot?.let { f.app.url(it) },
                 databases = dbs,
+                services = slot?.let { n ->
+                    ServiceKind.entries.map { kind ->
+                        val key = ServiceKey(f.app, n, kind)
+                        supervisor?.view(key, listening.getValue(key.port))
+                            ?: ServiceView(key.id, key.port, if (listening.getValue(key.port)) "on" else "off", false, listening.getValue(key.port), 0, null, null, false)
+                    }
+                } ?: emptyList(),
             )
         }
         entries = newEntries
@@ -120,6 +133,12 @@ class SlotScanner(
             mailpit = MailpitPorts(PortView(MAILPIT_SMTP_PORT, listening.getValue(MAILPIT_SMTP_PORT)), PortView(MAILPIT_WEB_PORT, listening.getValue(MAILPIT_WEB_PORT))),
             apps = apps, worktrees = worktrees, warnings = warnings,
         )
+    }
+
+    /** 操作の直前に、worktree を足したり消したりした直後でも今の姿で確かめるため、使い回しを捨てて読む。 */
+    fun freshScan(): SlotsView {
+        lister.clear()
+        return scan()
     }
 
     /** 知らない ID は、使い回しを捨てて 1 回だけ探し直す。worktree を足した直後に画面から選ばれることがあるため。 */

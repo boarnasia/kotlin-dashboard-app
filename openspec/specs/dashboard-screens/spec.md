@@ -100,41 +100,70 @@ DB の画面は、slot の切り替え・選んだ slot のアプリ別の DB �
 - **WHEN** Mailpit を起動していない状態で画面を開く
 - **THEN** ヘッダーに Mailpit が停止していることが出る
 
-### Requirement: スロットの画面は slot とアプリの表を出す
-スロットの画面は、行を slot、列を mypage・admin・dashboard にして、マスごとに worktree のブランチ・パス・api と web のポートと待ち受け・状態（起動中・一部だけ起動・停止）を出さなければならない（MUST）。どのリポジトリにも worktree が無い slot は、1 行にまとめて出す。この dashboard の slot の行に印を付ける。
+### Requirement: スロットの画面は slot ごとにアプリの行を出す
+スロットの画面は、worktree のある slot ごとに 1 つの枠を出し、その中に mypage・admin・dashboard の行を並べなければならない（MUST）。行には worktree のブランチ・パス、API と Web のポートと状態（停止中・起動処理中・稼働中・起動失敗・停止処理中）、アプリ全体の状態（両方の状態から求め、片方だけ稼働していれば一部稼働）を出す。状態の名前は、ヘルプ（/slots/help）のその状態の説明を別タブで開くリンクにする。どのリポジトリにも worktree が無い slot は、1 行にまとめて出す。この dashboard の slot の枠に印を付ける。
 
 #### Scenario: slot 3〜5 に worktree が無い
 - **WHEN** slot 1 と 2 にだけ worktree がある
-- **THEN** slot 1 と 2 の行が出て、その下に「slot 3・4・5」の 1 行が出る
+- **THEN** slot 1 と 2 の枠が出て、その下に「slot 3・4・5」の 1 行が出る
 
 #### Scenario: api だけが起動している
 - **WHEN** slot 2 の admin の api だけが待ち受けている
-- **THEN** そのマスは「一部だけ起動」で、api は起動中、web は停止と出る
+- **THEN** その行は「一部稼働」で、API は稼働中、Web は停止中と出る
+
+### Requirement: スロットの画面で mypage と admin を起動・停止する
+スロットの画面は、その slot にちょうど 1 つある mypage・admin の worktree について、サービスごと（起動・停止・再起動）、アプリごと（まとめて起動・残りを起動・まとめて停止・再起動）、slot ごと（一括起動・一括停止）の操作を出し、押したら POST /api/slots/{N}/operations に、対象のサービスの ID と、画面が見ている worktree のパスを送らなければならない（MUST）。dashboard の行は表示だけにし、操作を出してはならない（MUST NOT）。一括操作はその slot の mypage と admin の 4 つだけを対象とし、ほかの slot と dashboard を送ってはならない（MUST NOT）。起動は稼働していないものだけ、停止は稼働中のものだけを送る。起動失敗のサービスの起動のボタンは「再試行」とする。処理中のサービスを含む操作は押せなくする。dashboard の外で起動したサービス（external）は、停止・再起動を押せなくし、その旨を出す。同じ slot に同じアプリの worktree が 2 つある、ディレクトリが無いときは、そのアプリを操作させない。
+
+#### Scenario: 残りを起動する
+- **WHEN** slot 2 の admin の API だけが稼働している状態で、admin の「残りを起動」を押す
+- **THEN** admin.web だけと、その worktree のパスが送られ、Web は起動処理中になる
+
+#### Scenario: 一括停止
+- **WHEN** slot 1 の「一括停止」を押す
+- **THEN** slot 1 の mypage と admin の API・Web だけが送られ、dashboard は稼働を続ける
+
+### Requirement: 操作の結果を一覧と突き合わせる
+スロットの画面は、操作を受け付けたら GET /api/operations/{ID} を読み直してサービスごとの状態を反映し、終わったら一覧を読み直さなければならない（MUST）。5 秒ごとの一覧の応答が、操作中のサービスや、操作の結果より古い version を返したときは、その状態で巻き戻してはならない（MUST NOT）。サービスごとの失敗・断られた理由は slot の枠に出し、成功したサービスはそのまま反映する。操作を送れなかったときは状態を元に戻して通信の失敗として出し、受け付けたあとに結果を読めなくなったときは一覧を読み直す。画面を離れたら結果を読むのをやめる。
+
+#### Scenario: 古い一覧の応答
+- **WHEN** mypage の API の起動を押し、起動処理中の間に、押す前に読んだ一覧の応答が届く
+- **THEN** mypage の API は起動処理中のままになる
+
+#### Scenario: 一部だけ失敗する
+- **WHEN** 一括停止で、admin の API だけが停止に失敗する
+- **THEN** ほかのサービスは停止中になり、admin の API の失敗の理由が slot の枠に出る
+
+### Requirement: ログを見る
+dashboard が起動したサービスには「ログを見る」を出し、押したら GET /api/slots/{N}/services/{ID}/log を読んで、コマンドと伏せた行をダイアログに出さなければならない（MUST）。読み込み中・読めなかった理由と、読み直すボタンを出す。起動失敗のサービスでは、失敗の理由も行に出す。
+
+#### Scenario: 起動失敗のログ
+- **WHEN** slot 1 の admin の API が起動失敗で、「ログを見る」を押す
+- **THEN** そのサービスのコマンドと出力が、パスワードやメールアドレスを伏せて出る
 
 ### Requirement: スロットの画面の警告
-スロットの画面は、GET /api/slots の警告（同じ slot の重なり・リポジトリが無い）と、LOCAL_SLOT が不正な worktree（元の値とパス）を出さなければならない（MUST）。同じ slot の重なりは、そのマスに出す。
+スロットの画面は、GET /api/slots の警告（同じ slot の重なり・リポジトリが無い）と、LOCAL_SLOT が不正な worktree（元の値とパス）を出さなければならない（MUST）。同じ slot の重なりは、その行に出す。
 
 #### Scenario: 同じ slot の 2 つの worktree
 - **WHEN** mypage の 2 つの worktree がどちらも slot 1
-- **THEN** slot 1 の mypage のマスに、重なっていることと 2 つのパスが出る
+- **THEN** slot 1 の mypage の行に、重なっていることと 2 つのパスが出て、操作のボタンは出ない
 
 #### Scenario: 不正な LOCAL_SLOT
 - **WHEN** admin の worktree の LOCAL_SLOT が 6
-- **THEN** 表の下に、その worktree のパスと「6」が不正として出る
+- **THEN** 枠の下に、その worktree のパスと「6」が不正として出る
 
-### Requirement: スロットの画面のボタン
-worktree のあるマスは、DB を見る（その worktree の最初の DB を選んだ DB の画面に移る）と URL のコピーを出さなければならない（MUST）。api と web が両方とも起動していれば開くを、そうでなければ起動コマンドのコピーを出す。worktree の無いマスと、まとめた行は、worktree を作るコマンドのコピーを出す。コピーするコマンドは、ほかで実行されず、クリップボードに入るだけとする。
+### Requirement: スロットの画面のリンクとコピー
+worktree のある行は、DB を見る（その worktree の最初の DB を選んだ DB の画面に移る）と URL のコピーを出さなければならない（MUST）。Web が稼働していれば開くを出す。止まっているものがあれば、その起動コマンドのコピーを出す。worktree の無い行と、まとめた行は、worktree を作るコマンドのコピーを出す。コピーするコマンドは、ほかで実行されず、クリップボードに入るだけとする。右下に、ヘルプを別タブで開くボタンを出す。
 
-#### Scenario: 起動しているマスを開く
-- **WHEN** slot 1 の dashboard のマスの開くを押す
+#### Scenario: 起動している Web を開く
+- **WHEN** slot 1 の dashboard の行の開くを押す
 - **THEN** https://local1.kotlin-dashboard.yamashita109.com/ が開く
 
 #### Scenario: DB を見る
-- **WHEN** slot 2 の mypage のマスの DB を見るを押す
+- **WHEN** slot 2 の mypage の行の DB を見るを押す
 - **THEN** DB の画面に移り、slot 2 の mypage の core.db が選ばれている
 
-#### Scenario: worktree が無いマス
-- **WHEN** slot 2 の dashboard のマスの作るコマンドのコピーを押す
+#### Scenario: worktree が無い行
+- **WHEN** slot 2 の dashboard の行の作るコマンドのコピーを押す
 - **THEN** kotlin-dashboard-app の worktree を作り、その .env に LOCAL_SLOT=2 を書くコマンドがクリップボードに入る
 
 ### Requirement: スロットの画面は 5 秒ごとに読み直す

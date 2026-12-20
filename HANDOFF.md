@@ -1,56 +1,38 @@
-# スロット操作 UI 引き継ぎ
+# スロット操作 引き継ぎ
 
-**採用デザインは B案（操作優先）**。確認先は `/slots-b`、ヘルプは `/slots-b/help`。現行の `/` は従来の App、`/slots-a` は比較用に残している。B案の本画面への組み込みは API 接続時に行う。
-
-この変更はフロントエンドのプロトタイプに限定した。プロセス操作はブラウザ内だけで完結し、API の新設、バックエンドの変更、コマンドの実行は行わない。コピーは実際にクリップボードへ書き込み、リンクは実際の URL を開く。
+B案（操作優先）を既存 Dashboard のスロット画面（`#slots`）に組み込み、mypage・admin の API・Web を実プロセスで起動・停止できるようにした。プロトタイプ（`/slots-a`・`/slots-b`、モックのデータと時間経過）は外した。ヘルプは `/slots/help`。使い方は README の「スロットの画面から起動・停止する」、仕様は `openspec/specs/dashboard-slots` と `dashboard-screens`。
 
 ## 変更ファイルと役割
 
-以下のパスは `apps/dashboard-web/src/` 起点。ほかにリポジトリ直下の本書を追加した。
+| ファイル | 内容 |
+| --- | --- |
+| api: `process/ServiceCommands.kt` | サービスの ID、固定の起動コマンド、子に渡さない環境変数 |
+| api: `process/ProcessSupervisor.kt` | 起動・停止・待ち受けの確認・時間切れ・子孫の後始末・重複の拒否・操作の記録・dashboard 終了時の停止 |
+| api: `process/ProcessController.kt` | `POST /api/slots/{N}/operations`・`GET /api/operations/{ID}`・`GET /api/slots/{N}/services/{ID}/log`。slot・対象・worktree・Origin の確認 |
+| api: `process/ServiceLog.kt` | ログを伏せてから 500 行まで溜める |
+| api: `slots/SlotScanner.kt` | worktree ごとに `services`（状態・managed・external・version）を返す。操作の前に git を読み直す `freshScan` |
+| web: `tabs/SlotsTab.tsx`・`SlotsTab.css` | B案の画面。既存の警告・core.db とメールの札・すぐログイン・ヘッダーとナビをそのまま使う。ログのダイアログ、操作の結果の表示 |
+| web: `slotStatus.ts` | 状態の型と `/api/slots` からの組み立て（`slotData`）。`RunOperation` は request と update・done・error を受ける |
+| web: `slotOperations.ts` | `RunOperation` の実装。送信と結果の読み直し、解除 |
+| web: `useSlotControls.ts` | 一覧と操作の結果の突き合わせ（version と処理中で古い応答を退ける）、対象の絞り込み、結果の表示 |
+| web: `SlotHelp.tsx`・`main.tsx` | 実画面向けのヘルプと、`/slots/help` の振り分け |
 
-| ファイル | 区分 | 内容 |
-| --- | --- | --- |
-| main.tsx | 変更 | プレビューとヘルプのルーティング。Prototype に初期データと操作関数を渡す |
-| components.tsx | 変更 | 既存 CopyButton に任意の tip を追加。従来の title も利用可能 |
-| Prototype.tsx | 追加 | Prototype、Slot、Status の表示とイベント。既存のコピー部品、アイコン、コマンド生成関数を再利用 |
-| Prototype.css | 追加 | B案の列、狭い画面での折り返し、ツールチップ、フロートボタン、ヘルプ、比較用カード |
-| SlotHelp.tsx | 追加 | SlotHelp。目次、操作範囲、状態ごとの対処、コピー、Gemini への質問例 |
-| slotStatus.ts | 追加 | 状態ラベル、型、処理中判定 busy、アプリ状態の集計 appState、操作関数の型 RunOperation |
-| slotMock.ts | 追加 | slotMock にスロット、ポート、ブランチ、パス、URL、サンプルログ、アカウントを集約。simulate で時間経過を再現 |
-| useSlotControls.ts | 追加 | スロット単位の React フック。対象選択、状態・ログ更新、重複操作防止、解除処理 |
-| useSlotControls.test.ts | 追加 | モックを使った一括操作、Dashboard の除外、再起動、タイマー破棄、集計のテスト |
+## 決めたこと
 
-## 画面と状態の境界
-
-- **Prototype** がページ全体とリセットを担当する。初期状態に戻すと各 Slot の key が変わり、進行中のタイマーを破棄して初期データから作り直す。永続化はしない。
-- **Slot** は1スロットを描画する。アプリ、API、Web、アプリ全体、リンク・コピーの順に並ぶ。ログダイアログの開閉と表示中の内容は画面内で管理する。個別・アプリ・一括の各操作は同じ operate に対象 ID を渡す。
-- **Status** は状態の文字・色とヘルプ導線を表示する。B案では状態名から別タブの `/slots-b/help#state-failed` などへ移動する。右下のヘルプは先頭を開く。
-- **SlotHelp** は該当行までスクロールして強調する。本文は通常の HTML で、アカウントの値や実ログを含まない。Chrome の「Gemini に相談」は利用者が共有するタブを参照する。アプリから Gemini への送信処理はない。
-- **useSlotControls** は初期データからサービス別の Map を作る。識別子はスロット番号と `mypage.api` などの ServiceId の組。モックの配列順序や待ち時間に依存しない。操作中の対象を含む要求は無効とし、別の対象は並行して操作できる。
-
-## 状態遷移
-
-| 操作 | 対象と遷移 | モックの時間 |
-| --- | --- | --- |
-| 起動・再試行 | 停止中 off または起動失敗 failed → 起動処理中 starting → 稼働中 on | 1,250 ms |
-| 停止 | 稼働中 on → 停止処理中 stopping → 停止中 off | 1,250 ms |
-| 再起動 | 停止処理中 stopping → 起動処理中 starting → 稼働中 on | 900 ms 後に起動処理、合計 2,100 ms |
-| 起動失敗 | 初期例は slot 1 の admin API。ログにポート 8201 の競合を表示 | モックの再試行は成功する。実接続では starting → failed とログを通知する |
-
-アプリ状態は API と Web から導出する。処理中を優先し、両方が処理中なら API 側を先に表示する。同じ状態ならその状態、片方だけ稼働中なら一部稼働 partial、停止と失敗の組み合わせなら起動失敗とする。partial はサービス単体には保存しない。
-
-「残りを起動」は未稼働側だけを起動する。アプリの再起動は両方が対象。スロットの一括起動・停止は同じスロットの mypage と admin に限定し、起動済み・停止済みの対象はそれぞれスキップする。dashboard は表示専用で稼働数の分母にも含めない。
-
-## API 接続時の作業
-
-1. **一覧の取得**。既存の App.tsx の useSlots と `GET /api/slots`、api.ts の SlotsView を利用し、slotMock.slots などを置き換える。ポートの listening だけでは処理中・失敗を識別できないため、操作結果の取得方法を決める。現行の SlotsTab.tsx にある重複 worktree、欠損、無効なスロット、DB 共有警告も統合する。対象を一意に特定できない場合は操作を許可しない。
-2. **操作の送信**。main.tsx から渡す simulate を RunOperation 実装に差し替える。引数は slot、対象 ID 配列、操作、report。対象ごとに report(id, state, log) を呼び、最後に各対象の確定状態を1回通知する。戻り値は監視・通信を解除する関数。操作種別の通信形式、実行 ID、個別結果、タイムアウト、キャンセルの仕様は未決定。サーバーでも操作対象を検証し dashboard を除外する。
-3. **同期と失敗処理**。フックの初期データはマウント時だけ読む。定期取得を接続する際は新しい一覧と進行中の操作を照合し、古い応答で状態を巻き戻さない。通信失敗とプロセスの起動失敗を区別し、停止失敗時は状態を再取得する。部分成功時はサービス別に反映する。
-4. **ログ**。現在は Service.log を表示する。実行 ID に対応するログの取得、読み込み中・取得失敗・再試行、機密情報の除去を実装する。新しい操作とログの API パスは未定。
-5. **周辺機能**。既存の `GET /api/seed-accounts` と実 worktree の URL・パスを利用する。DB とナビゲーションの固定プレビュー先を既存 App の画面遷移に戻す。実画面ではモック表示、リセット、案名を外す。ヘルプのモック説明と固定例も更新する。
+- 状態はサーバーが持つ。画面は `GET /api/operations/{ID}` を 0.7 秒ごとに読み、終わったら一覧を読み直す。応答の `version` が古いものと、操作中のものは一覧で上書きしない
+- 送れなかった失敗は状態を元に戻す。受け付けたあとに結果が読めなくなったら一覧を読み直す。プロセスの失敗は failed と理由・ログで出す
+- dashboard の外で起動したもの（ポートだけが待ち受けている）は止めない。dashboard が起動したものは dashboard の終了時に子孫まで止める
+- Gradle は `--no-daemon` で起動する。デーモンに任せるとアプリが子孫にならず、停止で後始末できないため
 
 ## 検証
 
-リポジトリ直下で `npm --prefix apps/dashboard-web run typecheck` と `npm --prefix apps/dashboard-web test` を実行。引き継ぎ時点で型チェック成功、12ファイル・87テスト成功。
+- `./gradlew :apps:dashboard-api:test`（実プロセスの結合テスト `ProcessApiTest` を含む。slot 5 のポートが使われていれば飛ばす）
+- `npm --prefix apps/dashboard-web run typecheck`・`test`・`build`
+- 手で: 一時ディレクトリに置いた偽の 3 リポジトリ（python の http.server で待ち受ける gradlew と npm run dev）を `--dashboard.self-dir` で指し、slot 4 の dashboard の画面から、まとめて起動・起動失敗のログ・一括停止・dashboard の終了による後始末を確かめた
 
-手動確認は B案の slot 1 で「残りを起動」、admin API の「ログを見る」、状態名からのヘルプ移動を試す。続けて一括起動・一括停止で dashboard と slot 2 が変化しないことを確認する。再起動中に初期状態へ戻し、時間経過後も初期表示が維持されることを確認する。
+## 残っていること
+
+- 本物の mypage・admin を画面から起動して確かめていない（隣のリポジトリと共有の core.db に触れるため）。初回は README の手順で端末から一度起動できることを確かめてから試す
+- ログと操作の記録はメモリだけで、dashboard を起動し直すと消える。そのとき起動していたプロセスは一緒に止まる
+- 伏せ字は正規表現によるもので、全ての機密を見つけられるわけではない
+- スクリーンショット（`docs/images/dashboard-slots.png`）は前の画面のまま

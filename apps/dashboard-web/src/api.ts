@@ -103,7 +103,28 @@ export type Worktree = {
   slot: number | null; slotRaw: string | null; slotValid: boolean
   api: PortState | null; web: PortState | null; url: string | null
   databases: SlotDb[]
+  // api を起動し直すまでは、前の版の応答に無い
+  services?: ServiceView[]
 }
+
+export type ServiceId = `${AppKey}.${'api' | 'web'}`
+export type ServiceStateKey = 'off' | 'starting' | 'on' | 'stopping' | 'failed'
+/** managed は dashboard が起動したもの、external は dashboard の外で起動され、止めないもの。version は状態が変わるたびに増える。 */
+export type ServiceView = {
+  id: ServiceId; port: number; state: ServiceStateKey; managed: boolean; external: boolean
+  version: number; runId: string | null; message: string | null; hasLog: boolean
+}
+export type OperationAction = 'start' | 'stop' | 'restart'
+export type OperationResult = 'accepted' | 'running' | 'succeeded' | 'failed' | 'skipped' | 'rejected'
+export type OperationItem = { id: ServiceId; result: OperationResult; code: string | null; message: string | null; service: ServiceView }
+export type OperationView = { id: string; slot: number; action: OperationAction; createdAt: string; done: boolean; items: OperationItem[] }
+export type ServiceLog = {
+  id: ServiceId; slot: number; runId: string; command: string; state: ServiceStateKey
+  lines: string[]; truncated: boolean; updatedAt: string
+}
+export const operationsPath = (slot: number) => `/api/slots/${slot}/operations`
+export const operationPath = (id: string) => `/api/operations/${encodeURIComponent(id)}`
+export const serviceLogPath = (slot: number, id: ServiceId) => `/api/slots/${slot}/services/${id}/log`
 export type SlotWarning = { code: 'DUPLICATE_SLOT' | 'REPO_NOT_FOUND' | 'GIT_FAILED' | string; message: string; app: AppKey | null; slot: number | null; paths: string[] }
 export type SlotsView = {
   checkedAt: string
